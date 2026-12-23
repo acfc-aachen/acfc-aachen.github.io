@@ -93,7 +93,10 @@ const linePath = (points, key, width, height, min, max) => points.map((point, in
   const raw = point[key];
   if (!Number.isFinite(raw)) return '';
   const y = height - (Math.min(max, Math.max(min, raw)) - min) / (max - min) * height;
-  return `${index === 0 || !Number.isFinite(points[index - 1][key]) ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
+  const start = !Number.isFinite(points[index - 1]?.[key]);
+  // A move alone is invisible. Draw a round cap for an isolated valid close.
+  const isolated = start && !Number.isFinite(points[index + 1]?.[key]);
+  return `${start ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}${isolated ? ' l0 0' : ''}`;
 }).join(' ');
 const capeValue = shillerCape.available && Number.isFinite(shillerCape.value) ? shillerCape.value : null;
 const capeHistory = (shillerCape.history ?? []).filter(point => point.value > 0).slice(-240);
