@@ -103,7 +103,7 @@ const capeLabel = capeValue === null ? (en ? 'Unavailable' : '暂无数据')
   : Number(shillerCape.historicalPercentile) >= 75 ? (en ? 'Above historical norms' : '高于历史常态')
   : Number(shillerCape.historicalPercentile) >= 25 ? (en ? 'Within historical range' : '历史常态区间')
   : (en ? 'Historically subdued' : '历史低估值区间');
-const breadthScore = breadth.available ? Number(breadth.score) : null;
+const breadthScore = breadth.available && Number.isFinite(breadth.score) ? breadth.score : null;
 const breadthColor = breadthScore === null ? '#8a96a6' : breadthScore >= 55 ? '#21966f' : breadthScore >= 45 ? '#7b8797' : '#d84e66';
 const breadthLabel = breadthScore === null ? (en ? 'Unavailable' : '暂无数据')
   : breadthScore >= 65 ? (en ? 'Broad strength' : '广泛上涨')
@@ -111,13 +111,13 @@ const breadthLabel = breadthScore === null ? (en ? 'Unavailable' : '暂无数据
   : breadthScore >= 45 ? (en ? 'Balanced' : '多空均衡')
   : breadthScore >= 35 ? (en ? 'Weak breadth' : '广度偏弱')
   : (en ? 'Broad weakness' : '广泛下跌');
-const breadthHistory = (breadth.history ?? []).slice(-60);
+const breadthHistory = (breadth.history ?? []).filter(point => Number.isFinite(point.sp500Change) && Number.isFinite(point.score)).slice(-60);
 const breadthWidth = 720;
 const breadthHeight = 190;
 const breadthPath = linePath(breadthHistory, 'score', breadthWidth, breadthHeight, 0, 100);
 const spRange = Math.max(1.5, ...breadthHistory.map((point) => Math.abs(Number(point.sp500Change) || 0)));
 const spPath = linePath(breadthHistory, 'sp500Change', breadthWidth, breadthHeight, -spRange, spRange);
-const spChange = breadth.available ? Number(breadth.sp500Change) : null;
+const spChange = breadth.available && Number.isFinite(breadth.sp500Change) ? breadth.sp500Change : null;
 const goldDebtValue = goldDebt.available ? Number(goldDebt.ratio) : null;
 const goldDebtAllHistory = goldDebt.history ?? [];
 const goldDebtWidth = 720;
@@ -287,6 +287,9 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
           <div><span class="panel-kicker">S&amp;P 500 / ADVANCE–DECLINE</span><h2>{t.breadthTitle}</h2><p>{t.breadthSub}</p></div>
           <div class="breadth-session"><span>{breadth.date ?? '—'}</span><strong class:list={{ positive: spChange !== null && spChange >= 0, negative: spChange !== null && spChange < 0 }}>S&amp;P 500 {spChange === null ? '—' : `${spChange >= 0 ? '+' : ''}${spChange.toFixed(2)}%`}</strong></div>
         </div>
+        {breadth.available && breadth.stale && <p class="breadth-notice">{en
+          ? 'Latest close incomplete or unavailable. Showing the last valid session.'
+          : '最新收盘数据不完整或暂不可用，以下为最近有效交易日的数据。'}</p>}
         <div class="breadth-layout">
           <div class="breadth-summary">
             <div class="breadth-gauge" style={`--breadth-score:${breadthScore ?? 0};--breadth-color:${breadthColor}`}><div><strong>{breadthScore?.toFixed(1) ?? '—'}</strong><span>{breadthLabel}</span></div></div>
@@ -303,7 +306,7 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
           </div>
         </div>
         <div class="breadth-meta"><span>{t.coverage} <strong>{breadth.coverage ?? '—'} / {breadth.constituentCount ?? '—'}</strong></span><a href={breadth.constituentsSourceUrl} target="_blank" rel="noreferrer">{en ? 'Constituent list' : '成分名单'} ↗</a><a href={breadth.pricesSourceUrl} target="_blank" rel="noreferrer">{en ? 'Delayed prices' : '延迟行情'} ↗</a></div>
-        <p class="fear-caption">{en ? 'Derived from each constituent security’s latest daily close. Breadth score = (advancers + 0.5 × unchanged) ÷ covered securities. Constituent changes and delayed quotes may cause brief coverage differences; this is not an official S&P real-time feed.' : '根据每只成分证券的最近日收盘价计算。广度得分 =（上涨家数 + 0.5 × 平盘家数）÷ 已覆盖证券数。成分调整及延迟行情可能造成短暂覆盖差异；这不是标普官方实时数据流。'}</p>
+        <p class="fear-caption">{en ? 'Score = (advancers + 0.5 × unchanged) ÷ covered securities × 100. We compare consecutive S&P 500 sessions using current constituents. Both index closes and at least 90% constituent coverage are required. Delayed prices.' : '广度得分 =（上涨家数 + 0.5 × 平盘家数）÷ 已覆盖证券数 × 100。按当前成分名单比较相邻交易日的收盘价，仅统计两日指数收盘价有效且成分证券覆盖率至少为 90% 的交易日。行情有延迟。'}</p>
       </article>
       </div>
 
@@ -696,6 +699,7 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
 </html>
 
 <style is:global>
+  .breadth-notice{margin:0 0 14px;padding:8px 12px;border-radius:6px;color:#865211;background:#fff6e6;font-size:12px;line-height:1.55}
   :root{--watch-bg:#f5f5f3;--watch-panel:#ffffff;--watch-panel-2:#f0f6fc;--watch-line:#dbe3eb;--watch-text:#102d49;--watch-muted:#68788a;--watch-cyan:#0071e3;--watch-blue:#3867d6;--watch-green:#21966f;--watch-amber:#cf862c;--watch-red:#d34d63;--watch-violet:#8253bb}
   .watch-page{background:var(--watch-bg);color:var(--watch-text);color-scheme:light;scroll-padding-top:82px}
   .watch-body{margin:0;background:radial-gradient(circle at 74% -10%,rgba(0,113,227,.11),transparent 34%),linear-gradient(#f8fafc,#f5f5f3 580px);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;min-height:100vh}

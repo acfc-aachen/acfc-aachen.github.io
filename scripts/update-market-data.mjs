@@ -3,6 +3,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { calculateBreadth } from './breadth.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outputPath = path.join(root, 'src', 'data', 'market-watch.json');
@@ -354,52 +355,14 @@ const fetchBreadth = async () => {
   await Promise.all(workers);
   if (charts.length < 450) throw new Error(`Yahoo returned only ${charts.length} of ${symbols.length} constituent histories`);
 
-  const daily = new Map();
-  for (const chart of charts) {
-    for (let index = 1; index < chart.timestamps.length; index += 1) {
-      const previousClose = Number(chart.closes[index - 1]);
-      const close = Number(chart.closes[index]);
-      if (!Number.isFinite(previousClose) || !Number.isFinite(close)) continue;
-      const date = new Date(chart.timestamps[index] * 1000).toISOString().slice(0, 10);
-      const point = daily.get(date) ?? { date, advancers: 0, decliners: 0, unchanged: 0, coverage: 0 };
-      const difference = close - previousClose;
-      if (difference > 0.000001) point.advancers += 1;
-      else if (difference < -0.000001) point.decliners += 1;
-      else point.unchanged += 1;
-      point.coverage += 1;
-      daily.set(date, point);
-    }
-  }
-
   const indexChart = await fetchYahooChart('^GSPC');
-  const indexReturns = new Map();
-  for (let index = 1; index < indexChart.timestamps.length; index += 1) {
-    const previousClose = Number(indexChart.closes[index - 1]);
-    const close = Number(indexChart.closes[index]);
-    if (!Number.isFinite(previousClose) || !Number.isFinite(close)) continue;
-    const date = new Date(indexChart.timestamps[index] * 1000).toISOString().slice(0, 10);
-    indexReturns.set(date, rounded2((close / previousClose - 1) * 100));
-  }
-
-  const minimumCoverage = Math.max(430, Math.floor(charts.length * 0.9));
-  const history = [...daily.values()]
-    .filter((point) => point.coverage >= minimumCoverage)
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .map((point) => ({
-      ...point,
-      score: rounded((point.advancers + point.unchanged * 0.5) / point.coverage * 100),
-      netBreadth: rounded((point.advancers - point.decliners) / point.coverage * 100),
-      sp500Change: indexReturns.get(point.date) ?? null,
-    }))
-    .slice(-90);
-  const latest = history.at(-1);
-  if (!latest) throw new Error('No complete market-breadth session was produced');
+  const result = calculateBreadth(indexChart, charts, symbols.length, fetchedAt);
+  if (result.stale) console.warn(`Incomplete S&P 500 close, using ${result.date}`);
   return {
-    available: true, stale: false, fetchedAt, source: 'Calculated from S&P 500 constituents and delayed daily closes',
+    available: true, fetchedAt, source: 'Calculated from S&P 500 constituents and delayed daily closes',
     constituentsSourceUrl: 'https://en.wikipedia.org/wiki/List_of_S%26P_500_companies',
     pricesSourceUrl: 'https://finance.yahoo.com/quote/%5EGSPC/history/',
-    date: latest.date, constituentCount: symbols.length, successfulSymbols: charts.length,
-    ...latest, history,
+    constituentCount: symbols.length, successfulSymbols: charts.length, ...result,
   };
 };
 
