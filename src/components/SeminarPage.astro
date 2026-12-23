@@ -9,7 +9,7 @@ interface Props {
   seminar: typeof seminars[number];
 }
 const { en, seminar } = Astro.props;
-const { date, session, capacity } = seminar;
+const { date, session } = seminar;
 const { title, question, recap } = en ? seminar.en : seminar.zh;
 const home = en ? '/en/' : '/';
 const history = home + '#history';
@@ -48,10 +48,7 @@ const adjacent = [seminars[index + 1], seminars[index - 1]];
         <div class="heading">
           <p class="eyebrow">ACFC / {session || 'SEMINAR'}</p>
           <h1>{title}</h1>
-          <p class="meta">
-            <time datetime={date}>{formatDate(date, en)}</time>
-            {capacity && <span>{en ? `All ${capacity} places booked` : `${capacity} 个名额全部报满`}</span>}
-          </p>
+          <p class="meta"><time datetime={date}>{formatDate(date, en)}</time></p>
         </div>
 
         {player && (
@@ -128,7 +125,6 @@ const adjacent = [seminars[index + 1], seminars[index - 1]];
   .eyebrow { color: #295e94; margin-bottom: 18px; }
   h1 { font-size: clamp(32px, 5vw, 54px); color: #071e49; letter-spacing: -.035em; text-wrap: balance; }
   .meta { margin: 18px 0 0; color: #52657a; font-size: 14px; }
-  .meta span::before { content: ' · '; margin: 0 6px; }
   .screen {
     background: radial-gradient(ellipse at 95% 120%, #007fa4, transparent 62%),
       radial-gradient(ellipse at 0% 0%, #2758ad, transparent 72%), #081f4a;

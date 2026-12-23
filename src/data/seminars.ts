@@ -57,7 +57,7 @@ export const seminars = [
     },
   },
   {
-    date: '2026-12-20', session: 'WS26 S2', capacity: 30,
+    date: '2026-12-20', session: 'WS26 S2',
     zh: {
       title: '理财入门与资产配置',
       question: '应急资金、长期投资和保险，怎样放进同一份财务计划？',
