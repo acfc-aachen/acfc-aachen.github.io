@@ -9,7 +9,7 @@ interface Props {
   seminar: typeof seminars[number];
 }
 const { en, seminar } = Astro.props;
-const { date, session } = seminar;
+const { date } = seminar;
 const { title, question, recap } = en ? seminar.en : seminar.zh;
 const home = en ? '/en/' : '/';
 const history = home + '#history';
@@ -46,7 +46,7 @@ const adjacent = [seminars[index + 1], seminars[index - 1]];
     <main id="main" class="wrap">
       <article>
         <div class="heading">
-          <p class="eyebrow">ACFC / {session || 'SEMINAR'}</p>
+          <p class="eyebrow">ACFC / SEMINAR</p>
           <h1>{title}</h1>
           <p class="meta"><time datetime={date}>{formatDate(date, en)}</time></p>
         </div>

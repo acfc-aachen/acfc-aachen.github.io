@@ -1,6 +1,6 @@
 export const seminars = [
   {
-    date: '2026-05-09', session: '',
+    date: '2026-05-09',
     zh: {
       title: '投资理财入门研讨会',
       question: '一笔投资跌了 50%，要涨多少才能回本？',
@@ -19,7 +19,7 @@ export const seminars = [
     },
   },
   {
-    date: '2026-09-19', session: 'WS26 S0',
+    date: '2026-09-19',
     zh: {
       title: '金钱、投资与生活',
       question: '如果每月定投 300 欧元，时间会带来什么变化？',
@@ -38,7 +38,7 @@ export const seminars = [
     },
   },
   {
-    date: '2026-10-31', session: 'WS26 S1',
+    date: '2026-10-31',
     zh: {
       title: '货币和经济规则',
       question: '钱为什么值钱？把钱存进银行后，我们持有的是什么？',
@@ -57,7 +57,7 @@ export const seminars = [
     },
   },
   {
-    date: '2026-12-20', session: 'WS26 S2',
+    date: '2026-12-20',
     zh: {
       title: '理财入门与资产配置',
       question: '应急资金、长期投资和保险，怎样放进同一份财务计划？',
