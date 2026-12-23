@@ -1,0 +1,9 @@
+---
+import SeminarPage from '../../../components/SeminarPage.astro';
+import { seminars } from '../../../data/seminars';
+
+export function getStaticPaths() {
+  return seminars.map(seminar => ({ params: { date: seminar.date }, props: { seminar } }));
+}
+---
+<SeminarPage en={true} seminar={Astro.props.seminar} />
