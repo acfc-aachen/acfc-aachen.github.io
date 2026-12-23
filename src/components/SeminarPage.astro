@@ -14,7 +14,8 @@ const { title, question, recap } = en ? seminar.en : seminar.zh;
 const home = en ? '/en/' : '/';
 const history = home + '#history';
 const canonical = (english: boolean) => new URL(seminarUrl(date, english), Astro.site);
-const { player, watch, link, pdf } = seminarResources(date, resources[date as keyof typeof resources]);
+const config = resources[date as keyof typeof resources];
+const { player, watch, link, pdf } = seminarResources(date, config);
 const index = seminars.findIndex(item => item.date === date);
 const adjacent = [seminars[index + 1], seminars[index - 1]];
 ---
@@ -62,7 +63,7 @@ const adjacent = [seminars[index + 1], seminars[index - 1]];
                   <path d="M26 20 L45 32 L26 44 Z" fill="#065ac0" />
                 </svg>
                 {en ? 'Load and play on this page' : '加载并播放研讨会回放'}
-                <small>BILIBILI</small>
+                <small>BILIBILI{config?.duration && ` · ${config.duration}`}</small>
               </button>
             </div>
             <div class="video-info">
@@ -78,7 +79,7 @@ const adjacent = [seminars[index + 1], seminars[index - 1]];
         <div class="reading">
           {(pdf || link) && (
             <div class="materials">
-              {pdf && <a class="button" href={pdf} download>{en ? 'Download slides (PDF)' : '下载 PDF 课件'} <span aria-hidden="true">↓</span></a>}
+              {pdf && <a class="button" href={pdf} download={`ACFC-${date}.pdf`}>{en ? 'Download slides (PDF)' : '下载 PDF 课件'} <span aria-hidden="true">↓</span></a>}
               {link && <a class="external" href={link} target="_blank" rel="noopener noreferrer">{en ? 'Related resources' : '相关资料'} ↗</a>}
             </div>
           )}

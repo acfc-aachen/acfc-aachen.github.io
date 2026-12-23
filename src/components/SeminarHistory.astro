@@ -1,5 +1,6 @@
 ---
 import { seminars, seminarUrl, formatDate } from '../data/seminars';
+import resources from '../data/seminar-links.json';
 
 interface Props {
   en: boolean;
@@ -12,17 +13,23 @@ const { en } = Astro.props;
     <h2 id="history-title">{en ? 'Past seminars' : '历史回顾'}</h2>
     <span>{en ? `${seminars.length} seminars` : `共 ${seminars.length} 场研讨会`}</span>
   </div>
-  {seminars.map(({ date, session, zh, en: english }) => (
+  {seminars.map(({ date, session, zh, en: english }) => {
+    const video = resources[date as keyof typeof resources];
+    return (
     <a class="entry" href={seminarUrl(date, en)} target="_blank" rel="noopener noreferrer">
       <time datetime={date}>{formatDate(date, en)}</time>
       <span class="topic">
         {session && <span class="session">{session}</span>}
         <strong>{en ? english.title : zh.title}</strong>
+        {video?.bilibili && <span class="replay">
+          <span aria-hidden="true">▶</span> {en ? 'Replay' : '回放'} {video.duration}
+        </span>}
       </span>
       <span class="arrow" aria-hidden="true">↗</span>
       <span class="sr-only">{en ? 'Opens in a new tab' : '在新标签页打开'}</span>
     </a>
-  ))}
+    );
+  })}
 </section>
 
 <style>
@@ -53,6 +60,8 @@ const { en } = Astro.props;
   time { color: #445e78; font-size: 14px; font-variant-numeric: tabular-nums; }
   .topic { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
   .session { color: #285c8d; font-size: 12px; font-weight: 600; letter-spacing: .06em; }
+  .replay { font-size: 12px; font-variant-numeric: tabular-nums; color: #24598c; white-space: nowrap; }
+  .replay span { font-size: 10px; }
   strong { font-size: 19px; font-weight: 600; }
   .arrow {
     display: grid;
@@ -69,6 +78,7 @@ const { en } = Astro.props;
     time { font-size: 13px; }
     .arrow { grid-area: 1/2/3/3; }
     .topic { grid-column: 1; }
+    .replay { flex-basis: 100%; }
     strong { font-size: 17px; }
   }
 </style>

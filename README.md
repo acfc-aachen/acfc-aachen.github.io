@@ -3,7 +3,7 @@ Official website of Aachen Chinese Finance Club
 
 ## 更新研讨会资料
 
-- 在 [seminar-links.json](src/data/seminar-links.json) 找到活动日期。把 BV 号或哔哩哔哩完整视频网址填入 `bilibili`，分集可保留 `?p=2`。短链接请先打开，再复制完整网址。可在 `link` 填一个以 `https://` 开头的资料链接。没有内容的字段保留空字符串。
+- 在 [seminar-links.json](src/data/seminar-links.json) 找到活动日期。把 BV 号或哔哩哔哩完整视频网址填入 `bilibili`，分集可保留 `?p=2`。短链接请先打开，再复制完整网址。可在 `duration` 填回放时长（例如 `2:07:19`），在 `link` 填一个以 `https://` 开头的资料链接。没有内容的字段保留空字符串。
 - 将可公开的 PDF 按活动日期命名，上传到 [public/materials](public/materials)，例如 `public/materials/2026-09-19.pdf`。文件名使用小写扩展名。没有对应文件时，网页会自动隐藏下载按钮。所有上传文件及历史版本均可能公开访问。
 - 提交到 `main` 后，GitHub Actions 自动发布中英文页面。打开首页的“历史回顾”，点击对应场次检查视频、链接及下载。
 - 新增场次时，在 [seminars.ts](src/data/seminars.ts) 增加日期、场次代号和中英文内容，在链接文件中增加同一日期。首页按日期自动倒序排列。
