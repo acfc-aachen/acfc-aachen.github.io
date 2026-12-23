@@ -54,7 +54,12 @@ const t = en ? {
   source:'来源', dataPeriod:'统计期', footer:'ACFC Market Watch · 可核验公开数据', legal:'不构成投资建议',
 };
 
-const fearScore = cnn.available && cnn.score !== null ? Number(cnn.score) : null;
+const changeTone = value => ({
+  positive: Number.isFinite(value) && value >= 0,
+  negative: Number.isFinite(value) && value < 0,
+});
+const percent = value => Number.isFinite(value) ? `${value >= 0 ? '+' : ''}${value.toFixed(2)}%` : '—';
+const fearScore = cnn.available && Number.isFinite(cnn.score) ? cnn.score : null;
 const fearRatingLabels: Record<string,string> = en ? {
   'extreme fear':'Extreme fear', fear:'Fear', neutral:'Neutral', greed:'Greed', 'extreme greed':'Extreme greed',
 } : {
@@ -62,7 +67,7 @@ const fearRatingLabels: Record<string,string> = en ? {
 };
 const fearRating = fearRatingLabels[cnn.rating] ?? (en ? 'Unavailable' : '暂无数据');
 const fearColor = fearScore === null ? '#8a96a6' : fearScore < 25 ? '#d84e66' : fearScore < 45 ? '#d98532' : fearScore < 55 ? '#7b8797' : fearScore < 75 ? '#3a9f78' : '#16865c';
-const fearAllHistory = cnn.history ?? [];
+const fearAllHistory = (cnn.history ?? []).filter(point => Number.isFinite(point.value) && point.date);
 const fearWidth = 620;
 const fearHeight = 150;
 const fearRangeCharts = [
@@ -85,12 +90,13 @@ const comparison = en ? [
 ];
 const linePath = (points, key, width, height, min, max) => points.map((point, index) => {
   const x = points.length > 1 ? index / (points.length - 1) * width : 0;
-  const raw = Number(point[key]);
+  const raw = point[key];
+  if (!Number.isFinite(raw)) return '';
   const y = height - (Math.min(max, Math.max(min, raw)) - min) / (max - min) * height;
-  return `${index === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
+  return `${index === 0 || !Number.isFinite(points[index - 1][key]) ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
 }).join(' ');
-const capeValue = shillerCape.available ? Number(shillerCape.value) : null;
-const capeHistory = (shillerCape.history ?? []).slice(-240);
+const capeValue = shillerCape.available && Number.isFinite(shillerCape.value) ? shillerCape.value : null;
+const capeHistory = (shillerCape.history ?? []).filter(point => point.value > 0).slice(-240);
 const capeWidth = 720;
 const capeHeight = 180;
 const capeMax = Math.max(50, Math.ceil(Math.max(...capeHistory.map((point) => Number(point.value) || 0)) / 10) * 10);
@@ -98,7 +104,7 @@ const capePath = linePath(capeHistory, 'value', capeWidth, capeHeight, 0, capeMa
 const capeArea = capePath ? `${capePath} L${capeWidth} ${capeHeight} L0 ${capeHeight} Z` : '';
 const capeAverageY = capeHeight - Number(shillerCape.longTermAverage ?? 0) / capeMax * capeHeight;
 const capeYTicks = Array.from({ length: 6 }, (_, index) => capeMax - index * capeMax / 5);
-const capeLabel = capeValue === null ? (en ? 'Unavailable' : '暂无数据')
+const capeLabel = capeValue === null || !Number.isFinite(shillerCape.historicalPercentile) ? (en ? 'Unavailable' : '暂无数据')
   : Number(shillerCape.historicalPercentile) >= 90 ? (en ? 'Historically elevated' : '历史高估值区间')
   : Number(shillerCape.historicalPercentile) >= 75 ? (en ? 'Above historical norms' : '高于历史常态')
   : Number(shillerCape.historicalPercentile) >= 25 ? (en ? 'Within historical range' : '历史常态区间')
@@ -118,8 +124,8 @@ const breadthPath = linePath(breadthHistory, 'score', breadthWidth, breadthHeigh
 const spRange = Math.max(1.5, ...breadthHistory.map((point) => Math.abs(Number(point.sp500Change) || 0)));
 const spPath = linePath(breadthHistory, 'sp500Change', breadthWidth, breadthHeight, -spRange, spRange);
 const spChange = breadth.available && Number.isFinite(breadth.sp500Change) ? breadth.sp500Change : null;
-const goldDebtValue = goldDebt.available ? Number(goldDebt.ratio) : null;
-const goldDebtAllHistory = goldDebt.history ?? [];
+const goldDebtValue = goldDebt.available && Number.isFinite(goldDebt.ratio) ? goldDebt.ratio : null;
+const goldDebtAllHistory = (goldDebt.history ?? []).filter(point => point.ratio > 0);
 const goldDebtWidth = 720;
 const goldDebtHeight = 180;
 const axisTicks = (points, count = 5) => Array.from({ length: count }, (_, index) => points[Math.round(index * (points.length - 1) / (count - 1))]).filter(Boolean);
@@ -139,8 +145,8 @@ const goldDebtRangeCharts = [
   const path = linePath(range.points, 'ratio', goldDebtWidth, goldDebtHeight, min, max);
   return { ...range, min, max, yTicks, path, area:path ? `${path} L${goldDebtWidth} ${goldDebtHeight} L0 ${goldDebtHeight} Z` : '', xTicks:axisTicks(range.points) };
 });
-const eurUsdValue = eurUsd.available ? Number(eurUsd.value) : null;
-const eurUsdHistory = (eurUsd.history ?? []).slice(-260);
+const eurUsdValue = eurUsd.available && Number.isFinite(eurUsd.value) ? eurUsd.value : null;
+const eurUsdHistory = (eurUsd.history ?? []).filter(point => point.value > 0);
 const eurUsdWidth = 920;
 const eurUsdHeight = 190;
 const eurUsdValues = eurUsdHistory.map((point) => Number(point.value)).filter(Number.isFinite);
@@ -154,7 +160,7 @@ const eurUsdPath = linePath(eurUsdHistory, 'value', eurUsdWidth, eurUsdHeight, e
 const eurUsdArea = eurUsdPath ? `${eurUsdPath} L${eurUsdWidth} ${eurUsdHeight} L0 ${eurUsdHeight} Z` : '';
 const eurUsdXTicks = axisTicks(eurUsdHistory);
 const qqqYear = Number(qqq.year) || new Date().getUTCFullYear();
-const qqqHistory = qqq.history ?? [];
+const qqqHistory = (qqq.history ?? []).filter(point => Number.isFinite(point.change));
 const qqqByDate = new Map(qqqHistory.map((point) => [point.date, point]));
 const qqqMonths = Array.from({ length:12 }, (_, month) => {
   const days = new Date(Date.UTC(qqqYear, month + 1, 0)).getUTCDate();
@@ -177,7 +183,7 @@ const qqqBinMax = Math.max(1, ...qqqBins.map((bin) => Number(bin.count) || 0));
 const indexYtdHistory = indexYtd.history ?? [];
 const indexYtdWidth = 920;
 const indexYtdHeight = 220;
-const indexYtdValues = indexYtdHistory.flatMap((point) => ['shanghai','sp500','nasdaq100'].map((key) => Number(point[key]))).filter(Number.isFinite);
+const indexYtdValues = indexYtdHistory.flatMap((point) => ['shanghai','sp500','nasdaq100'].map((key) => point[key])).filter(Number.isFinite);
 const indexYtdRawMin = indexYtdValues.length ? Math.min(...indexYtdValues) : 90;
 const indexYtdRawMax = indexYtdValues.length ? Math.max(...indexYtdValues) : 110;
 const indexYtdMin = Math.floor((indexYtdRawMin - 2) / 5) * 5;
@@ -208,8 +214,8 @@ const debtCheckedAt = aiDebt.checkedAt ? new Intl.DateTimeFormat(en ? 'en-GB' : 
 const debtDate = (event) => event.datePrecision === 'month'
   ? new Intl.DateTimeFormat(en ? 'en-GB' : 'zh-CN', { year:'numeric', month:'short', timeZone:'UTC' }).format(new Date(`${event.date}T00:00:00Z`))
   : new Intl.DateTimeFormat(en ? 'en-GB' : 'zh-CN', { year:'numeric', month:'2-digit', day:'2-digit', timeZone:'UTC' }).format(new Date(`${event.date}T00:00:00Z`));
-const growthValue = macro.available ? Number(macro.growth?.value) : null;
-const inflationValue = macro.available ? Number(macro.inflation?.value) : null;
+const growthValue = macro.available && Number.isFinite(macro.growth?.value) ? macro.growth?.value : null;
+const inflationValue = macro.available && Number.isFinite(macro.inflation?.value) ? macro.inflation?.value : null;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const macroX = growthValue === null ? 50 : clamp((growthValue + 1) / 2 * 100, 5, 95);
 const macroY = inflationValue === null ? 50 : clamp((1 - inflationValue / 6) * 100, 5, 95);
@@ -278,7 +284,7 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
               {fearRangeCharts.map((range,index) => <div class="range-chart-panel" data-range-panel={range.id} hidden={index !== 0}>{range.path ? <div class="interactive-chart" data-chart="fear" data-points={JSON.stringify(range.points)} tabindex="0"><svg viewBox={`0 0 ${fearWidth} ${fearHeight}`} preserveAspectRatio="none" role="img" aria-label={en ? `Interactive CNN Fear and Greed ${range.label} history` : `可交互的 CNN 恐慌与贪婪指数${range.label}历史走势`}><defs><linearGradient id={`fear-fill-${range.id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color={fearColor} stop-opacity=".24"/><stop offset="1" stop-color={fearColor} stop-opacity="0"/></linearGradient></defs><line x1="0" y1="75" x2={fearWidth} y2="75"/><path d={range.area} style={`fill:url(#fear-fill-${range.id})`}/><path class="fear-line" d={range.path} style={`stroke:${fearColor}`}/></svg><div class="chart-crosshair"></div><div class="chart-dot primary"></div><div class="chart-tooltip" role="status"></div></div> : <div class="fear-unavailable">{en ? 'Sentiment data is temporarily unavailable.' : '市场情绪数据暂时不可用。'}</div>}</div>)}
             </div>
           </div>
-          <div class="fear-comparison">{comparison.map(([label,value]) => <div><span>{label}</span><strong>{value === null ? '—' : Number(value).toFixed(1)}</strong></div>)}</div>
+          <div class="fear-comparison">{comparison.map(([label,value]) => <div><span>{label}</span><strong>{Number.isFinite(value) ? value.toFixed(1) : '—'}</strong></div>)}</div>
         </div>
         <p class="fear-caption">{en ? 'Source: CNN Fear & Greed Index. The endpoint is not a formally documented public API; the last successful reading remains visible if a refresh fails.' : '数据来源：CNN Fear & Greed Index。该接口并非正式公开 API；如果某次更新失败，页面会继续显示最近一次成功数据。'}</p>
       </article>
@@ -317,7 +323,7 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
           <div><span class="panel-kicker">ROBERT J. SHILLER / S&amp;P 500</span><h2>{t.capeTitle}</h2><p>{t.capeSub}</p></div>
           <div class="fear-source"><span class:list={{ stale: shillerCape.stale }}>{shillerCape.stale ? t.lastGood : (en ? 'MONTHLY DATA' : '月度数据')}</span><a href={shillerCape.sourceUrl} target="_blank" rel="noreferrer">SHILLER ↗</a></div>
         </div>
-        <div class="cape-layout">
+        {capeValue !== null ? <div class="cape-layout">
           <div class="cape-readout">
             <span>{shillerCape.period ?? '—'}</span><strong>{capeValue?.toFixed(2) ?? '—'}</strong><em>{capeLabel}</em>
             <div class="cape-stats">
@@ -330,7 +336,7 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
             <div class="chart-heading"><span>{t.capeHistory}</span><div><i class="legend-cape"></i>CAPE <i class="legend-average"></i>{t.capeAverage}</div></div>
             {capePath ? <div class="axis-chart-shell"><div class="value-axis">{capeYTicks.map((value) => <span>{value.toFixed(0)}</span>)}</div><div class="axis-plot"><div class="interactive-chart" data-chart="cape" data-points={JSON.stringify(capeHistory)} data-y-min="0" data-y-max={capeMax} tabindex="0"><svg viewBox={`0 0 ${capeWidth} ${capeHeight}`} preserveAspectRatio="none" role="img" aria-label={en ? 'Interactive Shiller CAPE 20-year history' : '可交互的席勒市盈率近 20 年历史'}><defs><linearGradient id="cape-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0071e3" stop-opacity=".22"/><stop offset="1" stop-color="#0071e3" stop-opacity="0"/></linearGradient></defs>{capeYTicks.map((value) => <line class="axis-grid" x1="0" y1={capeHeight - value / capeMax * capeHeight} x2={capeWidth} y2={capeHeight - value / capeMax * capeHeight}/>) }<line class="chart-grid" x1="0" y1={capeAverageY} x2={capeWidth} y2={capeAverageY}/><path class="cape-area" d={capeArea}/><path class="cape-line" d={capePath}/></svg><div class="chart-crosshair"></div><div class="chart-dot primary"></div><div class="chart-tooltip" role="status"></div></div><div class="chart-axis detailed-axis">{capeXTicks.map((point) => <span>{point.period}</span>)}</div></div></div> : <div class="fear-unavailable">{en ? 'Valuation data is temporarily unavailable.' : '估值数据暂时不可用。'}</div>}
           </div>
-        </div>
+        </div> : <div class="fear-unavailable">{en ? 'CAPE data unavailable.' : '席勒市盈率数据暂时不可用。'}</div>}
         <p class="fear-caption">{en ? 'CAPE describes valuation, not a short-term market timing signal.' : 'CAPE 描述估值水平，不是短期择时信号。'}</p>
       </article>
 
@@ -339,12 +345,12 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
           <div><span class="panel-kicker">GOLD / U.S. TREASURY DEBT</span><h2>{t.goldDebtTitle}</h2><p>{t.goldDebtSub}</p></div>
           <div class="fear-source"><span class:list={{ stale: goldDebt.stale }}>{goldDebt.stale ? t.lastGood : t.daily}</span></div>
         </div>
-        <div class="gold-debt-readout">
+        {goldDebtValue !== null ? <><div class="gold-debt-readout">
           <div><span>{goldDebt.date ?? '—'}</span><strong>{goldDebtValue?.toFixed(2) ?? '—'}</strong><em>{t.ratioUnit}</em></div>
           <div class="gold-debt-stats">
             <div><small>{t.goldPrice}</small><b>${Number(goldDebt.goldPrice).toLocaleString(en ? 'en-US' : 'zh-CN', { maximumFractionDigits: 2 })}</b><span>USD / oz</span></div>
             <div><small>{t.usDebt}</small><b>${Number(goldDebt.debtTrillions).toFixed(2)} tn</b><span>{goldDebt.debtDate ?? '—'}</span></div>
-            <div><small>{t.oneYearChange}</small><b class:list={{ positive: Number(goldDebt.oneYearChange) >= 0, negative: Number(goldDebt.oneYearChange) < 0 }}>{Number(goldDebt.oneYearChange) >= 0 ? '+' : ''}{Number(goldDebt.oneYearChange).toFixed(2)}%</b><span>{en ? 'ratio change' : '比值变化'}</span></div>
+            <div><small>{t.oneYearChange}</small><b class:list={changeTone(goldDebt.oneYearChange)}>{percent(goldDebt.oneYearChange)}</b><span>{en ? 'ratio change' : '比值变化'}</span></div>
           </div>
         </div>
         <div class="gold-debt-chart">
@@ -353,8 +359,8 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
             {goldDebtRangeCharts.map((range,index) => <div class="range-chart-panel" data-range-panel={range.id} hidden={index !== 0}>{range.path ? <div class="axis-chart-shell"><div class="value-axis">{range.yTicks.map((value) => <span>{value.toFixed(0)}</span>)}</div><div class="axis-plot"><div class="interactive-chart" data-chart="gold" data-points={JSON.stringify(range.points)} data-y-min={range.min} data-y-max={range.max} tabindex="0"><svg viewBox={`0 0 ${goldDebtWidth} ${goldDebtHeight}`} preserveAspectRatio="none" role="img" aria-label={en ? `Interactive ${range.label} gold price to U.S. debt ratio` : `可交互的黄金价格与美国债务总额比值${range.label}走势`}><defs><linearGradient id={`gold-debt-fill-${range.id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cf862c" stop-opacity=".25"/><stop offset="1" stop-color="#cf862c" stop-opacity="0"/></linearGradient></defs>{range.yTicks.map((value) => <line class="axis-grid" x1="0" y1={goldDebtHeight - (value - range.min) / (range.max - range.min) * goldDebtHeight} x2={goldDebtWidth} y2={goldDebtHeight - (value - range.min) / (range.max - range.min) * goldDebtHeight}/>) }<path d={range.area} style={`fill:url(#gold-debt-fill-${range.id})`}/><path class="gold-debt-line" d={range.path}/></svg><div class="chart-crosshair"></div><div class="chart-dot primary"></div><div class="chart-tooltip" role="status"></div></div><div class="chart-axis detailed-axis">{range.xTicks.map((point) => <span>{point.date.slice(0,7)}</span>)}</div></div></div> : <div class="fear-unavailable">{en ? 'Gold/debt data is temporarily unavailable.' : '黄金与美债数据暂时不可用。'}</div>}</div>)}
           </div>
         </div>
-        <div class="gold-debt-sources"><a href={goldDebt.goldSourceUrl} target="_blank" rel="noreferrer">COMEX / Yahoo Finance ↗</a><a href={goldDebt.debtSourceUrl} target="_blank" rel="noreferrer">U.S. Treasury Fiscal Data ↗</a></div>
-        <p class="fear-caption">{en ? 'Ratio = COMEX gold futures price in USD/oz ÷ total public debt outstanding in USD trillions. Delayed market data; not a gold-to-debt market-cap ratio.' : '计算口径：COMEX 黄金期货价格（美元/盎司）÷ 美国公共债务总额（万亿美元）。行情为延迟数据；这不是黄金总市值与美债总量之比。'}</p>
+        <div class="gold-debt-sources"><a href={goldDebt.goldSourceUrl} target="_blank" rel="noreferrer">COMEX / Yahoo Finance ↗</a><a href={goldDebt.debtSourceUrl} target="_blank" rel="noreferrer">U.S. Treasury Fiscal Data ↗</a></div></> : <div class="fear-unavailable">{en ? 'Gold/debt data unavailable.' : '黄金与美债数据暂时不可用。'}</div>}
+        <p class="fear-caption">{en ? 'COMEX gold futures close in USD/oz divided by U.S. public debt in trillions of dollars. The chart shows the last available ratio each month. The annual change uses daily observations.' : '以 COMEX 黄金期货收盘价（美元/盎司）除以当日或之前最近公布的美国公共债务总额（万亿美元）。图中取每月最后一个有效比值，一年变化按日线计算。'}</p>
       </article>
       </div>
 
@@ -369,7 +375,7 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
           <div class="index-ytd-cards">
             {indexSeries.map((series) => <a href={series.sourceUrl} target="_blank" rel="noreferrer" style={`--index-color:${series.color}`}>
               <span><i></i>{series.displayName}<small>{series.symbol}</small></span>
-              <strong class:list={{ positive:Number(series.latest?.ytdChange) >= 0, negative:Number(series.latest?.ytdChange) < 0 }}>{Number(series.latest?.ytdChange) >= 0 ? '+' : ''}{Number(series.latest?.ytdChange).toFixed(2)}%</strong>
+              <strong class:list={changeTone(series.latest?.ytdChange)}>{percent(series.latest?.ytdChange)}</strong>
               <em>{en ? `Through ${series.latest?.date}` : `截至 ${series.latest?.date}`}</em>
             </a>)}
           </div>
@@ -389,7 +395,7 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
               </div>
             </div>
           </div>
-          <p class="fear-caption">{en ? 'Each index is rebased to 100 at its final close of the previous year. Values are forward-filled on local market holidays so differently timed trading calendars can be compared on one line chart. Delayed closing data.' : '三个指数均以上一年最后一个交易日收盘值为 100；遇到各市场休市日时沿用最近收盘值，以便在同一时间轴比较。行情为延迟收盘数据。'}</p>
+          <p class="fear-caption">{en ? 'Each index starts at 100 at the previous year-end close. Missing prices leave gaps. Between sessions, the tooltip identifies any carried close by date.' : '各指数以上年最后一个交易日收盘值为 100。收盘价缺失时曲线留空。交易日不同而沿用前值时，悬停可查看原始日期。'}</p>
         </> : <div class="fear-unavailable">{en ? 'Index comparison data is temporarily unavailable.' : '指数对比数据暂时不可用。'}</div>}
       </article>
       <article class="panel fx-compare-panel">
@@ -397,15 +403,15 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
           <div><span class="panel-kicker">FOREIGN EXCHANGE / EURUSD</span><h2>{t.fxTitle}</h2><p>{t.fxSub}</p></div>
           <div class="fear-source"><span class:list={{ stale: eurUsd.stale }}>{eurUsd.stale ? t.lastGood : t.daily}</span><a href={eurUsd.sourceUrl} target="_blank" rel="noreferrer">EUR/USD ↗</a></div>
         </div>
-        {eurUsd.available ? <>
+        {eurUsdValue !== null ? <>
           <div class="fx-layout">
             <div class="fx-readout">
               <span>{t.currentRate} · {eurUsd.date ?? '—'}</span>
               <strong>{eurUsdValue?.toFixed(4) ?? '—'}</strong>
               <small>1 EUR = {eurUsdValue?.toFixed(4) ?? '—'} USD</small>
               <div class="fx-stats">
-                <div><span>{t.dailyChange}</span><b class:list={{ positive: Number(eurUsd.dailyChange) >= 0, negative: Number(eurUsd.dailyChange) < 0 }}>{Number(eurUsd.dailyChange) >= 0 ? '+' : ''}{Number(eurUsd.dailyChange).toFixed(2)}%</b></div>
-                <div><span>{t.yearChange}</span><b class:list={{ positive: Number(eurUsd.oneYearChange) >= 0, negative: Number(eurUsd.oneYearChange) < 0 }}>{Number(eurUsd.oneYearChange) >= 0 ? '+' : ''}{Number(eurUsd.oneYearChange).toFixed(2)}%</b></div>
+                <div><span>{t.dailyChange}</span><b class:list={changeTone(eurUsd.dailyChange)}>{percent(eurUsd.dailyChange)}</b></div>
+                <div><span>{t.yearChange}</span><b class:list={changeTone(eurUsd.oneYearChange)}>{percent(eurUsd.oneYearChange)}</b></div>
                 <div><span>{t.yearRange}</span><b>{Number(eurUsd.yearLow).toFixed(4)}–{Number(eurUsd.yearHigh).toFixed(4)}</b></div>
               </div>
             </div>
@@ -443,10 +449,10 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
             </div>
             <aside class="qqq-side">
               <div class="qqq-hero">
-                <div><span>{qqqYear} YTD</span><strong class:list={{ positive:Number(qqq.ytdChange) >= 0, negative:Number(qqq.ytdChange) < 0 }}>{Number(qqq.ytdChange) >= 0 ? '+' : ''}{Number(qqq.ytdChange).toFixed(2)}%</strong><small>{en ? `Through ${qqq.date}` : `截至 ${qqq.date}`}</small></div>
+                <div><span>{qqqYear} YTD</span><strong class:list={changeTone(qqq.ytdChange)}>{percent(qqq.ytdChange)}</strong><small>{en ? `Through ${qqq.date}` : `截至 ${qqq.date}`}</small></div>
                 <div class="qqq-stat"><span>{t.tradingDays}</span><b>{qqqTradingDays}</b><small>{Number(qqq.positiveDays)} ↑ / {Number(qqq.negativeDays)} ↓</small></div>
                 <div class="qqq-stat"><span>{t.positiveRate}</span><b>{qqqPositiveRate?.toFixed(1) ?? '—'}%</b><small>{en ? 'of completed sessions' : '已完成交易日'}</small></div>
-                <div class="qqq-stat"><span>{t.averageDaily}</span><b class:list={{ positive:Number(qqq.averageDailyChange) >= 0, negative:Number(qqq.averageDailyChange) < 0 }}>{Number(qqq.averageDailyChange) >= 0 ? '+' : ''}{Number(qqq.averageDailyChange).toFixed(2)}%</b><small>{en ? 'arithmetic mean' : '算术平均值'}</small></div>
+                <div class="qqq-stat"><span>{t.averageDaily}</span><b class:list={changeTone(qqq.averageDailyChange)}>{percent(qqq.averageDailyChange)}</b><small>{en ? 'arithmetic mean' : '算术平均值'}</small></div>
               </div>
               <div class="qqq-analysis">
                 <div class="qqq-distribution">
@@ -456,13 +462,13 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
                 <div class="qqq-extremes">
                   <div class="shock-card down"><span>{en ? 'Large down days' : '大幅下跌日'}</span><strong>{qqqBins.find((bin) => bin.id === 'down2')?.count ?? 0}</strong><small>{en ? 'sessions below −2%' : '单日跌幅超过 2%'}</small></div>
                   <div class="shock-card up"><span>{en ? 'Large up days' : '大幅上涨日'}</span><strong>{qqqBins.find((bin) => bin.id === 'up2')?.count ?? 0}</strong><small>{en ? 'sessions above +2%' : '单日涨幅超过 2%'}</small></div>
-                  <div class="extreme-line"><span>{t.bestDay}</span><b class="positive">+{Number(qqq.bestDay?.change).toFixed(2)}%</b><small>{qqq.bestDay?.date}</small></div>
-                  <div class="extreme-line"><span>{t.worstDay}</span><b class="negative">{Number(qqq.worstDay?.change).toFixed(2)}%</b><small>{qqq.worstDay?.date}</small></div>
+                  <div class="extreme-line"><span>{t.bestDay}</span><b class:list={changeTone(qqq.bestDay?.change)}>{percent(qqq.bestDay?.change)}</b><small>{qqq.bestDay?.date}</small></div>
+                  <div class="extreme-line"><span>{t.worstDay}</span><b class:list={changeTone(qqq.worstDay?.change)}>{percent(qqq.worstDay?.change)}</b><small>{qqq.worstDay?.date}</small></div>
                 </div>
               </div>
             </aside>
           </div>
-          <p class="fear-caption">{en ? 'Each calendar cell is one calendar day; weekends, exchange holidays and future dates are left blank. Daily returns use adjusted close-to-close prices, so distributions can differ slightly from unadjusted quote screens. Delayed data.' : '每个格子代表一个自然日；周末、休市日和未来日期留空。每日涨跌幅按复权收盘价相对前一交易日计算，因此与未复权行情界面可能略有差异。数据为延迟行情。'}</p>
+          <p class="fear-caption">{en ? 'Daily returns require two consecutive adjusted closes. Missing data, market holidays and future dates are blank. Only valid returns enter the statistics.' : '日涨跌幅按相邻交易日的复权收盘价计算。数据缺失、休市日和未来日期留空，统计只计入有效日收益。'}</p>
         </> : <div class="fear-unavailable">{en ? 'QQQ data is temporarily unavailable.' : 'QQQ 数据暂时不可用。'}</div>}
       </article>
 
@@ -470,22 +476,22 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
       <article class="panel ai-debt-panel">
         <div class="panel-heading">
           <div><span class="panel-kicker">SEC EDGAR / CORPORATE CREDIT</span><h2>{t.debtTitle}</h2><p>{t.debtSub}</p></div>
-          <div class="fear-source"><span class:list={{ stale: aiDebt.stale }}>{aiDebt.stale ? t.lastGood : t.daily}</span><a href={aiDebt.sourceUrl} target="_blank" rel="noreferrer">SEC EDGAR ↗</a></div>
+          <div class="fear-source"><span class:list={{ stale: aiDebt.stale }}>{aiDebt.stale ? (en ? 'INCOMPLETE SCAN' : '扫描不完整') : t.daily}</span><a href={aiDebt.sourceUrl} target="_blank" rel="noreferrer">SEC EDGAR ↗</a></div>
         </div>
         {aiDebt.available ? <>
           <div class="debt-summary">
             <div class="debt-total"><span>{t.debtTracked}</span><strong>${debtTotalUsd.toFixed(1)}<small>bn</small></strong><em>{en ? 'Verified USD public notes since 2025' : '2025 年以来已核验美元公开债券'}</em></div>
             <div><span>{t.debtLatest}</span><b>{debtCompanyMap.get(debtLatestEvent?.company)?.name ?? '—'}</b><small>{debtLatestEvent ? `${debtDate(debtLatestEvent)} · ${debtLatestEvent.status === 'pending' ? (en ? 'terms pending' : '等待定价') : `${debtLatestEvent.currency === 'USD' ? '$' : `${debtLatestEvent.currency} `}${Number(debtLatestEvent.amount).toFixed(1)}bn`}` : '—'}</small></div>
-            <div><span>{t.debtCompanies}</span><b>{debtCompanies.length}</b><small>{en ? '7 SEC-reporting issuers' : '7 家 SEC 申报公司'}</small></div>
+            <div><span>{t.debtCompanies}</span><b>{debtCompanies.length}</b><small>{debtCompanies.filter(company => company.monitor?.available).length} / {debtCompanies.filter(company => company.cik).length} {en ? 'SEC scans completed' : '家完成 SEC 扫描'}</small></div>
             <div><span>{t.debtScan}</span><b>{debtCheckedAt}</b><small>{en ? 'Offering filings checked daily' : '每日检查债券发行文件'}</small></div>
           </div>
 
           <div class="debt-company-grid">
             {debtCompanies.map((company) => <section class:list={{ 'debt-company':true, private:!company.cik }} style={`--company-color:${company.color}`}>
-              <div class="debt-company-head"><div><strong>{company.name}</strong><span>{company.ticker}</span></div><b>{company.cik ? (company.trackedUsd ? `$${company.trackedUsd.toFixed(1)}bn` : '$0') : '—'}</b></div>
+              <div class="debt-company-head"><div><strong>{company.name}</strong><span>{company.ticker}</span></div><b>{company.cik ? (company.trackedUsd ? `$${company.trackedUsd.toFixed(1)}bn` : company.monitor?.available && !company.events.length ? '$0' : '—') : '—'}</b></div>
               <div class="debt-company-bar"><i style={`width:${company.trackedUsd / debtMaxCompany * 100}%`}></i></div>
-              <p>{!company.cik ? t.debtPrivate : company.events.some((event) => event.status === 'pending') ? (en ? 'New bond offering filed · terms pending' : '已提交新债券发行 · 等待定价') : company.trackedUsd === 0 ? t.debtNoRecent : (en ? `${company.events.length} disclosed event${company.events.length === 1 ? '' : 's'} in scope` : `统计期内 ${company.events.length} 次披露事件`)}</p>
-              {company.monitor?.latest ? <a href={company.monitor.latest.sourceUrl} target="_blank" rel="noreferrer"><span>{company.monitor.latest.form} · {company.monitor.latest.filedAt}</span><em class:list={{ review:company.monitor.needsReview, excluded:company.monitor.classification === 'excluded' }}>{company.monitor.needsReview ? (en ? 'REVIEW' : '待核验') : company.monitor.classification === 'excluded' ? (en ? 'EXCLUDED' : '已排除') : (en ? 'MATCHED' : '已匹配')} ↗</em></a> : <div class="debt-monitor-empty">{company.cik ? (en ? 'No recent offering filing found' : '未发现近期发行文件') : (en ? 'No public EDGAR bond feed' : '无公开 EDGAR 债券数据流')}</div>}
+              <p>{!company.cik ? t.debtPrivate : company.events.some((event) => event.status === 'pending') ? (en ? 'New bond offering filed · terms pending' : '已提交新债券发行 · 等待定价') : company.trackedUsd === 0 ? (company.monitor?.available ? t.debtNoRecent : (en ? 'Check unavailable' : '暂时无法核对')) : (en ? `${company.events.length} disclosed event${company.events.length === 1 ? '' : 's'} in scope` : `统计期内 ${company.events.length} 次披露事件`)}</p>
+              {company.monitor?.latest ? <a href={company.monitor.latest.sourceUrl} target="_blank" rel="noreferrer"><span>{company.monitor.latest.form} · {company.monitor.latest.filedAt}</span><em class:list={{ review:company.monitor.needsReview, excluded:company.monitor.classification === 'excluded' }}>{company.monitor.needsReview ? (en ? 'REVIEW' : '待核验') : company.monitor.classification === 'excluded' ? (en ? 'EXCLUDED' : '已排除') : (en ? 'MATCHED' : '已匹配')} ↗</em></a> : <div class="debt-monitor-empty">{company.monitor?.reason === 'fetch-error' ? (en ? 'SEC scan unavailable' : 'SEC 文件扫描失败') : company.cik ? (en ? 'No recent offering filing found' : '未发现近期发行文件') : (en ? 'No public EDGAR bond feed' : '无公开 EDGAR 债券数据流')}</div>}
             </section>)}
           </div>
 
@@ -522,7 +528,7 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
             <div class="zero-line"></div><div class="target-line"><span>{t.target}</span></div>
             <span class="map-y top">{t.higherInflation}</span><span class="map-y bottom">{t.lowerInflation}</span>
             <span class="map-x left">{t.contraction}</span><span class="map-x right">{t.expansion}</span>
-            {macro.available && <div class="environment-dot" style={`left:${macroX}%;top:${macroY}%`}><i></i><strong>EA21</strong></div>}
+            {growthValue !== null && inflationValue !== null && <div class="environment-dot" style={`left:${macroX}%;top:${macroY}%`}><i></i><strong>EA21</strong></div>}
           </div>
           <div class="macro-readout">
             <span class="readout-label">{t.macroCurrent}</span><h3>{macroLabel}</h3>
@@ -627,13 +633,25 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
             } else if (type === 'index-ytd') {
               const min = Number(chart.dataset.yMin);
               const max = Number(chart.dataset.yMax);
-              y = valueY(point.shanghai, min, max, rect.height);
-              secondY = valueY(point.sp500, min, max, rect.height);
-              thirdY = valueY(point.nasdaq100, min, max, rect.height);
+              const marker = value => Number.isFinite(value) ? valueY(value, min, max, rect.height) : null;
+              y = marker(point.shanghai);
+              secondY = marker(point.sp500);
+              thirdY = marker(point.nasdaq100);
+              primary.style.visibility = y === null ? 'hidden' : '';
+              secondary.style.visibility = secondY === null ? 'hidden' : '';
+              tertiary.style.visibility = thirdY === null ? 'hidden' : '';
+              y ??= secondY ?? thirdY ?? rect.height / 2;
+              const indexRow = (key, label) => {
+                const value = point[key];
+                if (!Number.isFinite(value)) return [label, '—'];
+                const date = point.carried?.[key];
+                return [date ? label + ' (' + date.slice(5) + ')' : label,
+                  signed(value - 100, 2), value >= 100 ? 'up' : 'down'];
+              };
               rows = [
-                [zh ? '上证指数' : 'Shanghai', signed(Number(point.shanghai) - 100, 2), Number(point.shanghai) >= 100 ? 'up' : 'down'],
-                ['S&P 500', signed(Number(point.sp500) - 100, 2), Number(point.sp500) >= 100 ? 'up' : 'down'],
-                [zh ? '纳斯达克 100' : 'Nasdaq-100', signed(Number(point.nasdaq100) - 100, 2), Number(point.nasdaq100) >= 100 ? 'up' : 'down'],
+                indexRow('shanghai', zh ? '上证指数' : 'Shanghai'),
+                indexRow('sp500', 'S&P 500'),
+                indexRow('nasdaq100', zh ? '纳斯达克 100' : 'Nasdaq-100'),
               ];
               primaryColor = '#d34d63';
             }

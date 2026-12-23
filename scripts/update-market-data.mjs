@@ -3,6 +3,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { sentiment, toIso, jsonStatSeries, qqqCalendar, indexComparison, eurUsdSeries, goldDebtSeries } from './market-series.mjs';
 import { calculateBreadth } from './breadth.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -18,31 +19,22 @@ const execFileAsync = promisify(execFile);
 const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 const cleanRating = (value = '') => String(value).trim().toLowerCase().replaceAll('_', ' ');
-const rounded = (value) => Number.isFinite(Number(value)) ? Math.round(Number(value) * 10) / 10 : null;
-const rounded2 = (value) => Number.isFinite(Number(value)) ? Math.round(Number(value) * 100) / 100 : null;
-const rounded4 = (value) => Number.isFinite(Number(value)) ? Math.round(Number(value) * 10_000) / 10_000 : null;
-const toIso = (value, fallback = fetchedAt) => {
-  if (value === undefined || value === null || value === '') return fallback;
-  const numeric = Number(value);
-  const date = new Date(Number.isFinite(numeric) ? (numeric < 1e12 ? numeric * 1000 : numeric) : value);
-  return Number.isNaN(date.valueOf()) ? fallback : date.toISOString();
-};
 const errorText = (error) => String(error?.message ?? error);
 const requestJson = async (url, options = {}) => {
   const response = await fetch(url, { ...options, signal: AbortSignal.timeout(25_000) });
   if (!response.ok) throw new Error(`${new URL(url).hostname} returned HTTP ${response.status}`);
   return response.json();
 };
-const jsonStatSeries = (dataset) => {
-  const positions = Object.entries(dataset?.dimension?.time?.category?.index ?? {})
-    .sort(([, a], [, b]) => Number(a) - Number(b));
-  return positions.map(([period, position]) => ({ period, value: rounded(dataset.value?.[position]) }))
-    .filter((point) => point.value !== null);
-};
-
 await fs.mkdir(path.dirname(outputPath), { recursive: true });
 let previous = {};
 try { previous = JSON.parse(await fs.readFile(outputPath, 'utf8')); } catch {}
+// The original bundled snapshot used monthly gold bars and filled missing index prices.
+if (previous.version !== 2) {
+  for (const key of ['goldDebt', 'indexYtd', 'qqq', 'eurUsd']) delete previous[key];
+}
+for (const key of ['indexYtd', 'qqq']) {
+  if (previous[key]?.year !== new Date(fetchedAt).getUTCFullYear()) delete previous[key];
+}
 const previousCnn = previous.cnn ?? (previous.source === 'CNN Fear & Greed Index' ? previous : null);
 
 const fetchCnn = async () => {
@@ -54,16 +46,17 @@ const fetchCnn = async () => {
     },
   });
   const headline = raw.fear_and_greed ?? {};
-  const score = rounded(headline.score);
-  if (score === null) throw new Error('CNN response did not include a headline score');
+  const score = sentiment(headline.score);
+  const asOf = toIso(headline.timestamp);
+  if (score === null || !asOf) throw new Error('Missing CNN score or timestamp');
   return {
     available: true, stale: false, source: 'CNN Fear & Greed Index', sourceUrl: cnnSourceUrl,
-    fetchedAt, asOf: toIso(headline.timestamp), score, rating: cleanRating(headline.rating),
-    previousClose: rounded(headline.previous_close), previousWeek: rounded(headline.previous_1_week),
-    previousMonth: rounded(headline.previous_1_month), previousYear: rounded(headline.previous_1_year),
+    fetchedAt, asOf, score, rating: cleanRating(headline.rating),
+    previousClose: sentiment(headline.previous_close), previousWeek: sentiment(headline.previous_1_week),
+    previousMonth: sentiment(headline.previous_1_month), previousYear: sentiment(headline.previous_1_year),
     history: (raw.fear_and_greed_historical?.data ?? [])
-      .map((point) => ({ date: toIso(point.x), value: rounded(point.y), rating: cleanRating(point.rating) }))
-      .filter((point) => point.value !== null).slice(-1500),
+      .map((point) => ({ date: toIso(point.x), value: sentiment(point.y), rating: cleanRating(point.rating) }))
+      .filter((point) => point.date && point.value !== null).slice(-1500),
   };
 };
 
@@ -72,13 +65,13 @@ const fetchMacro = async () => {
     requestJson(gdpUrl, { headers: { accept: 'application/json' } }),
     requestJson(inflationUrl, { headers: { accept: 'application/json' } }),
   ]);
-  const growthHistory = jsonStatSeries(gdpData);
-  const inflationHistory = jsonStatSeries(inflationData);
+  const { history: growthHistory, stale: growthStale } = jsonStatSeries(gdpData);
+  const { history: inflationHistory, stale: inflationStale } = jsonStatSeries(inflationData);
   const growth = growthHistory.at(-1);
   const inflation = inflationHistory.at(-1);
   if (!growth || !inflation) throw new Error('Eurostat response did not include both GDP and HICP observations');
   return {
-    available: true, stale: false, source: 'Eurostat',
+    available: true, stale: growthStale || inflationStale, source: 'Eurostat',
     sourceUrl: 'https://ec.europa.eu/eurostat/databrowser/view/namq_10_gdp/default/table',
     inflationSourceUrl: 'https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_minr/default/table',
     fetchedAt, region: 'EA21', regionName: 'Euro area – 21 countries',
@@ -110,7 +103,9 @@ const fetchConstituents = async () => {
 
 const fetchYahooChart = async (symbol, range = '6mo') => {
   const yahooSymbol = symbol.endsWith('.SS') ? symbol : symbol.replaceAll('.', '-');
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?range=${range}&interval=1d&events=history`;
+  const period = typeof range === 'string' ? 'range=' + range
+    : 'period1=' + Math.floor(range.start / 1000) + '&period2=' + Math.floor(Date.parse(fetchedAt) / 1000);
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?${period}&interval=1d&events=history`;
   let lastError;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
@@ -119,6 +114,7 @@ const fetchYahooChart = async (symbol, range = '6mo') => {
       if (!result?.timestamp?.length) throw new Error(`No chart data for ${symbol}`);
       return {
         symbol,
+        interval: result.meta?.dataGranularity,
         timestamps: result.timestamp,
         closes: result.indicators?.quote?.[0]?.close ?? [],
         adjustedCloses: result.indicators?.adjclose?.[0]?.adjclose ?? [],
@@ -131,54 +127,9 @@ const fetchYahooChart = async (symbol, range = '6mo') => {
   throw lastError;
 };
 
-const fetchQqqCalendar = async () => {
-  const chart = await fetchYahooChart('QQQ', '2y');
-  const year = new Date(fetchedAt).getUTCFullYear();
-  const observations = chart.timestamps.map((timestamp, index) => ({
-    date: new Date(timestamp * 1000).toISOString().slice(0, 10),
-    close: rounded2(chart.closes[index]),
-    adjustedClose: rounded2(chart.adjustedCloses[index] ?? chart.closes[index]),
-  })).filter((point) => point.adjustedClose !== null && point.adjustedClose > 0);
-  const daily = [];
-  for (let index = 1; index < observations.length; index += 1) {
-    const point = observations[index];
-    if (!point.date.startsWith(`${year}-`)) continue;
-    const previous = observations[index - 1];
-    daily.push({ ...point, change: rounded2((point.adjustedClose / previous.adjustedClose - 1) * 100) });
-  }
-  if (!daily.length) throw new Error('QQQ chart did not include current-year observations');
-  const firstPrevious = observations[observations.findIndex((point) => point.date === daily[0].date) - 1];
-  const latest = daily.at(-1);
-  const changes = daily.map((point) => point.change).filter(Number.isFinite);
-  const bins = [
-    { id: 'down2', min: null, max: -2, count: changes.filter((value) => value < -2).length },
-    { id: 'down1', min: -2, max: -1, count: changes.filter((value) => value >= -2 && value < -1).length },
-    { id: 'down0', min: -1, max: 0, count: changes.filter((value) => value >= -1 && value < 0).length },
-    { id: 'up0', min: 0, max: 1, count: changes.filter((value) => value >= 0 && value < 1).length },
-    { id: 'up1', min: 1, max: 2, count: changes.filter((value) => value >= 1 && value <= 2).length },
-    { id: 'up2', min: 2, max: null, count: changes.filter((value) => value > 2).length },
-  ];
-  return {
-    available: true, stale: false, fetchedAt, year,
-    source: 'Calculated from Invesco QQQ adjusted daily closes',
-    sourceUrl: 'https://finance.yahoo.com/quote/QQQ/history/',
-    date: latest.date,
-    close: latest.close,
-    dailyChange: latest.change,
-    ytdChange: firstPrevious ? rounded2((latest.adjustedClose / firstPrevious.adjustedClose - 1) * 100) : null,
-    positiveDays: changes.filter((value) => value > 0).length,
-    negativeDays: changes.filter((value) => value < 0).length,
-    flatDays: changes.filter((value) => value === 0).length,
-    averageDailyChange: rounded2(changes.reduce((sum, value) => sum + value, 0) / changes.length),
-    bestDay: daily.reduce((best, point) => point.change > best.change ? point : best, daily[0]),
-    worstDay: daily.reduce((worst, point) => point.change < worst.change ? point : worst, daily[0]),
-    bins,
-    history: daily,
-  };
-};
+const fetchQqqCalendar = async () => qqqCalendar(await fetchYahooChart('QQQ', '2y'), fetchedAt);
 
 const fetchIndexYtdComparison = async () => {
-  const year = new Date(fetchedAt).getUTCFullYear();
   const definitions = [
     { id: 'shanghai', name: 'Shanghai Composite', symbol: '000001.SS', sourceUrl: 'https://finance.yahoo.com/quote/000001.SS/history/' },
     { id: 'sp500', name: 'S&P 500', symbol: '^GSPC', sourceUrl: 'https://finance.yahoo.com/quote/%5EGSPC/history/' },
@@ -188,45 +139,7 @@ const fetchIndexYtdComparison = async () => {
     ...definition,
     chart: await fetchYahooChart(definition.symbol, '2y'),
   })));
-  const series = charts.map(({ chart, ...definition }) => {
-    const observations = chart.timestamps.map((timestamp, index) => ({
-      date: new Date(timestamp * 1000).toISOString().slice(0, 10),
-      close: rounded2(chart.closes[index]),
-    })).filter((point) => point.close !== null && point.close > 0);
-    const firstCurrentIndex = observations.findIndex((point) => point.date.startsWith(`${year}-`));
-    if (firstCurrentIndex < 1) throw new Error(`${definition.name} chart did not include a prior-year base close`);
-    const base = observations[firstCurrentIndex - 1];
-    const history = observations.slice(firstCurrentIndex).map((point) => ({
-      date: point.date,
-      close: point.close,
-      value: rounded2(point.close / base.close * 100),
-      ytdChange: rounded2((point.close / base.close - 1) * 100),
-    }));
-    if (!history.length) throw new Error(`${definition.name} chart did not include current-year observations`);
-    return { ...definition, baseDate: base.date, baseClose: base.close, history, latest: history.at(-1) };
-  });
-  const dates = [...new Set(series.flatMap((item) => item.history.map((point) => point.date)))].sort();
-  const positions = Object.fromEntries(series.map((item) => [item.id, 0]));
-  const lastValues = Object.fromEntries(series.map((item) => [item.id, 100]));
-  const history = dates.map((date) => {
-    const point = { date };
-    series.forEach((item) => {
-      while (positions[item.id] < item.history.length && item.history[positions[item.id]].date <= date) {
-        lastValues[item.id] = item.history[positions[item.id]].value;
-        positions[item.id] += 1;
-      }
-      point[item.id] = lastValues[item.id];
-    });
-    return point;
-  });
-  return {
-    available: true, stale: false, fetchedAt, year,
-    source: 'Yahoo Finance delayed index closes',
-    sourceUrl: 'https://finance.yahoo.com/markets/world-indices/',
-    methodology: 'Previous-year final close = 100; non-trading days are forward-filled for visual alignment.',
-    series: series.map(({ history: _history, ...item }) => item),
-    history,
-  };
+  return indexComparison(charts, fetchedAt);
 };
 
 const fetchAiDebtMonitor = async () => {
@@ -242,12 +155,14 @@ const fetchAiDebtMonitor = async () => {
         headers: { accept: 'application/json', 'user-agent': 'ACFC-Market-Watch/1.0 aachen_acfc@126.com' },
       });
       const recent = submissions?.filings?.recent ?? {};
-      const forms = recent.form ?? [];
+      const forms = recent.form;
+      if (!Array.isArray(forms) || !forms.length) throw new Error('Missing SEC filings');
       const companyMonitoredForms = new Set([...monitoredForms, ...(company.monitoredForms ?? [])]);
       const index = forms.findIndex((form) => companyMonitoredForms.has(form));
       if (index < 0) return { ...company, monitor: { available: true, latest: null } };
       const accession = recent.accessionNumber[index];
       const primaryDocument = recent.primaryDocument[index];
+      if (!accession || !primaryDocument || !recent.filingDate?.[index]) throw new Error('Incomplete SEC filing');
       const sourceUrl = `https://www.sec.gov/Archives/edgar/data/${Number(company.cik)}/${accession.replaceAll('-', '')}/${primaryDocument}`;
       return {
         ...company,
@@ -263,7 +178,7 @@ const fetchAiDebtMonitor = async () => {
     }
   }));
   return {
-    available: true, stale: false, checkedAt: fetchedAt,
+    available: true, stale: companies.some(company => company.monitor.reason === 'fetch-error'), checkedAt: fetchedAt,
     source: 'SEC EDGAR prospectus supplements and issuer filings',
     sourceUrl: 'https://www.sec.gov/edgar/search/',
     scopeStart: seed.scopeStart,
@@ -279,67 +194,13 @@ const fetchGoldDebtRatio = async () => {
   const start = startDate.toISOString().slice(0, 10);
   const treasuryEndpoint = `https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/debt_to_penny?fields=record_date,tot_pub_debt_out_amt&filter=record_date:gte:${start}&sort=record_date&page[size]=10000`;
   const [goldChart, debtRaw] = await Promise.all([
-    fetchYahooChart('GC=F', 'max'),
+    fetchYahooChart('GC=F', { start: startDate.getTime() }),
     requestJson(treasuryEndpoint, { headers: { accept: 'application/json', 'user-agent': 'ACFC-Market-Watch/1.0 (aachen_acfc@126.com)' } }),
   ]);
-  const debts = (debtRaw?.data ?? [])
-    .map((row) => ({ date: row.record_date, value: Number(row.tot_pub_debt_out_amt) }))
-    .filter((point) => point.date && Number.isFinite(point.value) && point.value > 0)
-    .sort((a, b) => a.date.localeCompare(b.date));
-  if (!debts.length) throw new Error('Treasury response did not include total public debt observations');
-
-  let debtIndex = 0;
-  const matched = [];
-  for (let index = 0; index < goldChart.timestamps.length; index += 1) {
-    const goldPrice = Number(goldChart.closes[index]);
-    if (!Number.isFinite(goldPrice) || goldPrice <= 0) continue;
-    const date = new Date(goldChart.timestamps[index] * 1000).toISOString().slice(0, 10);
-    while (debtIndex + 1 < debts.length && debts[debtIndex + 1].date <= date) debtIndex += 1;
-    const debt = debts[debtIndex];
-    if (!debt || debt.date > date) continue;
-    const debtTrillions = debt.value / 1e12;
-    matched.push({ date, debtDate: debt.date, goldPrice: rounded2(goldPrice), debtTrillions: rounded2(debtTrillions), ratio: rounded2(goldPrice / debtTrillions) });
-  }
-  if (!matched.length) throw new Error('Gold and Treasury observations could not be aligned');
-  const monthly = [...matched.reduce((months, point) => months.set(point.date.slice(0, 7), point), new Map()).values()];
-  const history = monthly.slice(-240);
-  const latest = matched.at(-1);
-  const oneYearReference = history.find((point) => point.date >= `${Number(latest.date.slice(0, 4)) - 1}-${latest.date.slice(5, 7)}`) ?? history[0];
-  return {
-    available: true, stale: false, fetchedAt,
-    source: 'Calculated from COMEX gold futures and U.S. Treasury total public debt outstanding',
-    goldSourceUrl: 'https://finance.yahoo.com/quote/GC=F/history/',
-    debtSourceUrl: 'https://fiscaldata.treasury.gov/datasets/debt-to-the-penny/',
-    unit: 'USD/oz per USD 1tn debt',
-    ...latest,
-    oneYearChange: oneYearReference ? rounded2((latest.ratio / oneYearReference.ratio - 1) * 100) : null,
-    history,
-  };
+  return goldDebtSeries(goldChart, debtRaw, fetchedAt);
 };
 
-const fetchEurUsd = async () => {
-  const chart = await fetchYahooChart('EURUSD=X', '1y');
-  const history = chart.timestamps.map((timestamp, index) => ({
-    date: new Date(timestamp * 1000).toISOString().slice(0, 10),
-    value: rounded4(chart.closes[index]),
-  })).filter((point) => point.value !== null && point.value > 0).slice(-260);
-  const latest = history.at(-1);
-  const previous = history.at(-2);
-  const first = history[0];
-  if (!latest || !previous || !first) throw new Error('EUR/USD chart did not include enough observations');
-  return {
-    available: true, stale: false, fetchedAt,
-    source: 'Yahoo Finance delayed daily EUR/USD closes',
-    sourceUrl: 'https://finance.yahoo.com/quote/EURUSD%3DX/history/',
-    date: latest.date,
-    value: latest.value,
-    dailyChange: rounded2((latest.value / previous.value - 1) * 100),
-    oneYearChange: rounded2((latest.value / first.value - 1) * 100),
-    yearHigh: rounded4(Math.max(...history.map((point) => point.value))),
-    yearLow: rounded4(Math.min(...history.map((point) => point.value))),
-    history,
-  };
-};
+const fetchEurUsd = async () => eurUsdSeries(await fetchYahooChart('EURUSD=X', '2y'), fetchedAt);
 
 const fetchBreadth = async () => {
   const symbols = await fetchConstituents();
@@ -451,4 +312,4 @@ try {
   console.warn(`AI debt monitor unavailable; preserved fallback: ${aiDebt.lastError}`);
 }
 
-await fs.writeFile(outputPath, `${JSON.stringify({ generatedAt: fetchedAt, cnn, macro, shillerCape, breadth, goldDebt, eurUsd, qqq, indexYtd, aiDebt }, null, 2)}\n`, 'utf8');
+await fs.writeFile(outputPath, `${JSON.stringify({ version: 2, generatedAt: fetchedAt, cnn, macro, shillerCape, breadth, goldDebt, eurUsd, qqq, indexYtd, aiDebt }, null, 2)}\n`, 'utf8');

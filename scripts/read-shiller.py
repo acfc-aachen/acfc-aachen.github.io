@@ -43,9 +43,10 @@ observations = []
 for row_index in range(header_row + 1, sheet.nrows):
     raw_date = sheet.cell_value(row_index, 0)
     raw_cape = sheet.cell_value(row_index, cape_column)
-    if not isinstance(raw_date, (int, float)) or not isinstance(raw_cape, (int, float)):
+    # xlrd also represents Excel error cells as numbers.
+    if sheet.cell_type(row_index, 0) != xlrd.XL_CELL_NUMBER or sheet.cell_type(row_index, cape_column) != xlrd.XL_CELL_NUMBER:
         continue
-    if not math.isfinite(raw_cape) or raw_cape <= 0:
+    if not math.isfinite(raw_date) or not math.isfinite(raw_cape) or raw_cape <= 0:
         continue
     year = int(raw_date)
     month = int(round((raw_date - year) * 100))
