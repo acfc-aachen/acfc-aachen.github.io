@@ -1,3 +1,4 @@
+import { research } from '../src/data/equity-research.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calculate, coverage, models } from '../src/data/valuation.mjs';
@@ -24,4 +25,22 @@ test('NET uses equity sales multiples and RKLB strips out Iridium before rolling
   const r = RKLB.m;
   assert.equal(RKLB.flatMultiple, (RKLB.close * r.sharesNow + r.debt - r.otherEV) / r.sales27);
   assert.equal(RKLB.base, (r.sales28 * r.base + r.otherEV - r.debt) / r.shares27);
+});
+
+test('Every valued company has sourced research in both languages', () => {
+  for (const en of [false, true]) {
+    const notes = research(en);
+    for (const ticker of Object.keys(models)) {
+      const sections = notes[ticker]?.sections;
+      assert.ok(sections?.length, ticker);
+      for (const section of sections) {
+        assert.ok(section.title && section.body?.length, ticker);
+        assert.ok(section.refs?.length, section.title);
+        for (const key of section.refs) {
+          const [label, url] = notes.references[key] ?? [];
+          assert.ok(label && new URL(url).protocol === 'https:', key);
+        }
+      }
+    }
+  }
 });
