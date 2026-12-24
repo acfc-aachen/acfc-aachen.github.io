@@ -1,12 +1,12 @@
-// Closing prices on 2026-12-23, USD. Inputs are in billions of USD and billions of shares.
+// Closing prices on 2026-12-24, USD. Inputs are in billions of USD and billions of shares.
 // Forecast multiples are scenario assumptions, not published targets.
 export const coverage = [
-  ['NET','Cloudflare',395.37], ['RKLB','Rocket Lab',57.40],
-  ['ANT','Anthropic',152.91], ['INTC','Intel',58], ['TSLA','Tesla',394.02],
-  ['SPCX','SpaceX',154.91], ['AMZN','Amazon',273.24], ['GOOGL','Alphabet A',289.42],
-  ['MSFT','Microsoft',460.21], ['NVDA','NVIDIA',140.81], ['AAPL','Apple',342.43],
-  ['TSM','TSMC ADR',349.85], ['UNH','UnitedHealth',346.31], ['BRK.B','Berkshire Hathaway B',585.42],
-  ['MCD',"McDonald’s",284.84], ['KO','Coca-Cola',93.59]
+  ['NET','Cloudflare',396.92], ['RKLB','Rocket Lab',56.44],
+  ['ANT','Anthropic',157.05], ['INTC','Intel',57.07], ['TSLA','Tesla',393.52],
+  ['SPCX','SpaceX',155.15], ['AMZN','Amazon',274.21], ['GOOGL','Alphabet A',292.91],
+  ['MSFT','Microsoft',466.63], ['NVDA','NVIDIA',141.83], ['AAPL','Apple',345.67],
+  ['TSM','TSMC ADR',348.11], ['UNH','UnitedHealth',350.35], ['BRK.B','Berkshire Hathaway B',587.84],
+  ['MCD',"McDonald’s",287.03], ['KO','Coca-Cola',94.07]
 ];
 export const models = {
   NET: {
@@ -38,4 +38,15 @@ export function calculate([symbol,name,close]) {
   return {symbol,name,close,m,price,flatMultiple,base,flat,low:price(...m.low),high:price(...m.high),
     ret:base/close-1, flatRet:flat/close-1, entry:base/1.15,
     hurdle:(close*1.15*shares27+debt-otherEV)/sales28};
+}
+
+// Compare the dated close with the three modeled year-end prices.
+// The separate constant-multiple scenario does not extend the scale.
+export function valuationBand({low, base, high, close}) {
+  if (!(low > 0 && low < base && base < high && Number.isFinite(close))) return null;
+  const position = (close - low) / (high - low);
+  const premium = close / base - 1;
+  const side = close < low ? 'below' : close > high ? 'above'
+    : close.toFixed(2) === base.toFixed(2) ? 'base' : close < base ? 'bear' : 'bull';
+  return {side, premium, position, marker:Math.max(0, Math.min(1, position)), pivot:(base - low) / (high - low)};
 }

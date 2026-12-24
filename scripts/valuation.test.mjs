@@ -1,7 +1,7 @@
 import { research } from '../src/data/equity-research.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculate, coverage, models } from '../src/data/valuation.mjs';
+import { calculate, coverage, models, valuationBand } from '../src/data/valuation.mjs';
 
 test('Coverage lists unique tickers with prices, and only modeled companies have targets', () => {
   const names = new Set(coverage.map(r => r[0]));
@@ -42,5 +42,25 @@ test('Every valued company has sourced research in both languages', () => {
         }
       }
     }
+  }
+});
+
+test('Price position uses the actual base, and only the marker is clamped', () => {
+  const band = close => valuationBand({low:10,base:40,high:50,close});
+  assert.equal(band(35).side, 'bear');
+  assert.equal(band(40).side, 'base');
+  assert.equal(band(45).side, 'bull');
+  assert.equal(band(40).pivot, 0.75);
+  assert.equal(band(45).premium, 0.125);
+  assert.equal(band(5).marker, 0);
+  assert.equal(band(5).side, 'below');
+  assert.equal(band(60).marker, 1);
+  assert.equal(band(60).side, 'above');
+  assert.equal(band(60).position, 1.25);
+  assert.equal(valuationBand({close:35}), null);
+  for (const row of coverage) {
+    const c = calculate(row), b = valuationBand(c);
+    if (!c.m) assert.equal(b, null);
+    else assert.ok(Math.abs((1+b.premium)*(1+c.ret)-1) < 1e-8);
   }
 });

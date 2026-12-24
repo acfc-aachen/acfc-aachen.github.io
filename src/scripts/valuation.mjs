@@ -1,5 +1,5 @@
 import { research } from '../data/equity-research.mjs';
-import { coverage, calculate } from '../data/valuation.mjs';
+import { coverage, calculate, valuationBand } from '../data/valuation.mjs';
 
 const en=document.documentElement.lang==='en';
 const t=(zh,english)=>en?english:zh;
@@ -20,20 +20,39 @@ q('#desk').innerHTML=`
   <aside class="rail" aria-label="${t('股票列表','Watchlist')}">
     <div class="railhead"><b>${t('股票列表','Companies')} · ${rows.length}</b><span>${t('美元收盘价','Close · USD')}</span></div>
     <label class="picker">${t('选择股票','Company')}<select id="picker">${rows.map(c=>`<option value="${c.symbol}">${c.symbol} · ${c.name}${c.m?'':t('（待研究）',' (pending)')}</option>`).join('')}</select></label>
+    <div class="mobile-band"></div>
     <div class="railbody">
       <label class="order">${t('研报排序','Sort reports')}
         <select id="sort"><option value="ret">${t('基准回报','Base return')}</option><option value="flatRet">${t('倍数不变','Flat multiple')}</option><option value="gap">${t('分歧从小到大','Smallest gap')}</option><option value="symbol">${t('股票代码','Ticker')}</option></select>
       </label>
+      <div class="legend">${t('2027 年底估值区间','End-2027 valuation range')}<span><i></i>${t('收盘价','Close')}</span></div>
       <div class="list"></div>
     </div>
   </aside>
   <article id="research"></article>`;
+function band(c) {
+  const b = valuationBand(c);
+  if (!b) return '<span class="unrated">'+t('待估值','Unrated')+'</span>';
+  const labels = {
+    below:t('低于悲观','Below bear'), above:t('高于乐观','Above bull'),
+    bear:t('偏悲观 · 估值偏低','Bearish · cheap'), bull:t('偏乐观 · 估值偏高','Bullish · rich'),
+    base:t('基准价','At base')
+  };
+  const relative = t('较基准 ','vs base ')+pct(b.premium);
+  const title = t('收盘价 ','Close ')+money(c.close)+' · '+relative+' · '+
+    t('区间位置 ','Position ')+(b.position*100).toFixed(1)+'%';
+  return `<span class="band" title="${title}">
+    <span class="position"><strong class="${b.side==='base'?'':tone(-b.premium)}">${labels[b.side]}</strong><span>${relative}</span></span>
+    <span class="scale" aria-hidden="true" style="--base:${b.pivot*100}%;--mark:${b.marker*100}%"><i></i></span>
+    <span class="anchors">${[[t('悲观','Bear'),c.low],[t('基准','Base'),c.base],[t('乐观','Bull'),c.high]].map(([label,v])=>`<span>${label}<em>${money(v)}</em></span>`).join('')}</span>
+  </span>`;
+}
 function list(){
   const key=q('#sort').value;
   const score=c=>key==='gap'?-Math.abs(c.flatRet-c.ret):c[key];
   const sorted=ready.slice().sort((a,b)=>key==='symbol'?a.symbol.localeCompare(b.symbol):score(b)-score(a));
   const buttons=group=>group.map(c=>`<button class="row" type="button" aria-controls="research" data-symbol="${c.symbol}">
-    <span class="ticker"><b>${c.symbol}</b>${c.name}</span><span>${money(c.close)}</span></button>`).join('');
+    <span class="ticker"><b>${c.symbol}</b>${c.name}</span><span class="quote">${money(c.close)}${c.m?'':band(c)}</span>${c.m?band(c):''}</button>`).join('');
   q('.list').innerHTML=`<div class="group">${t('深度研报','Research')} · ${ready.length}</div>${buttons(sorted)}
     <div class="group">${t('待研究','Pending')} · ${pending.length}</div>${buttons(pending)}`;
   mark();
@@ -41,6 +60,7 @@ function list(){
 function mark(){
   document.querySelectorAll('.row').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.symbol===active.symbol)));
   q('#picker').value=active.symbol;
+  q('.mobile-band').innerHTML = '<div class="legend">'+t('2027 年底估值','End-2027 range')+'<span><i></i>'+t('收盘价 ','Close ')+money(active.close)+'</span></div>'+band(active);
   q('.language').hash=active.symbol;
 }
 function choose(c,push=true){
@@ -71,9 +91,18 @@ function table(rows){
 }
 const headline=c=>`<div class="companyline"><h2>${c.name} <small>${c.symbol}</small></h2>
   <a href="${history(c.symbol)}" target="_blank" rel="noopener noreferrer">${money(c.close)} ↗</a></div>`;
+const inline = text => text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+  .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
+function block(b) {
+  if (typeof b === 'string') return '<p>'+inline(b)+'</p>';
+  if (b.table) return table(b.table.map(row=>row.map(inline)));
+  if (b.list) return '<ul>'+b.list.map(item=>'<li>'+inline(item)+'</li>').join('')+'</ul>';
+  if (b.heading) return '<h4>'+inline(b.heading)+'</h4>';
+  return '<div class="formula">'+inline(b.formula)+'</div>';
+}
 function chapter(s,i){
   return `<section class="chapter"><h3><span>0${i+1}</span>${s.title}</h3>
-  ${paragraphs(s.body)}${table(s.table)}${paragraphs(s.after)}
+  ${s.body.map(block).join("")}${table(s.table)}${paragraphs(s.after)}
   <div class="sources">${s.refs.map(k=>source(...reports.references[k])).join('')}</div></section>`;
 }
 function render(){
@@ -82,7 +111,7 @@ function render(){
   if (!m || !report) {
     q('#research').innerHTML=`<div class="paper">${headline(c)}
       <h3>${t('研报尚未发布','Research pending')}</h3>
-      <p>${t('本期仅记录 2026 年 12 月 23 日的收盘价。该公司尚未完成独立估值，不参与回报排名。','Only the closing price for 23 December 2026 is available. This company is excluded from return rankings until its valuation is complete.')}</p>
+      <p>${t('本期仅记录 2026 年 12 月 24 日的收盘价。该公司尚未完成独立估值，不参与回报排名。','Only the closing price for 24 December 2026 is available. This company is excluded from return rankings until its valuation is complete.')}</p>
       <div class="sources">${ready.map(r=>`<a href="#${r.symbol}">${r.name} →</a>`).join('')}</div></div>`;
     return;
   }
@@ -106,19 +135,19 @@ function render(){
   q('#research').innerHTML=`
     <div class="paper">
       ${headline(c)}
-      <h3 class="question">${report.question}</h3>
-      <p class="lead">${report.lead}</p>
-      <div class="annotation">${t('研究日期 2026 年 12 月 24 日　·　预测与模型假设均可能变化','Research date 24 Dec 2026 · Forecasts and assumptions may change')}</div>
+      <div class="annotation">${t('估值对话原文节选 · 原文沿用 12 月 23 日收盘价，左栏和文末测算采用 12 月 24 日收盘价。','Research summary based on the 23 Dec close. The watchlist and calculator use the 24 Dec close.')}</div>
+      ${en?'<p class="lead">'+report.lead+'</p>':''}
       ${report.sections.map(chapter).join('')}
-      <section class="chapter">
-        <h3><span>06</span>${t('按收盘价买入，需要什么条件？','What must happen to earn a return?')}</h3>
+      <details class="reverse">
+        <summary>${t('不同回报对应的收入与估值倍数','Sales and multiples required for each return')}</summary>
         <p>${t('假设持有到 2027 年底。下表从同一个收盘价出发，分别固定收入或固定倍数，看另一项需要达到多少。最后两列是两条独立路径。','Assume a sale at the end of 2027. The last two columns give alternative paths to each return, holding either forecast sales or the base multiple fixed.')}</p>
         <p>${rocket?t('这里仅调整原有业务。Iridium 企业价值固定为 63.3 亿美元，集团净债务 5 亿美元，股数 7.4 亿股。','Only legacy sales change. Iridium stays at $6.33B, net debt at $500M and shares at 740M.'):t('用 2028 年预计收入 60.85 亿美元和预计股数 3.66 亿股反算所需市销率。','The P/S hurdle uses $6.085B in 2028 sales and 366M shares.')}</p>
         ${table(reverse)}
         <p>${t(`在预计营收下，保本需要 ${breakeven.toFixed(1)} 倍，获得 15% 回报需要 ${c.hurdle.toFixed(1)} 倍。如果市场只给 ${m.base} 倍，要赚 15%，2028 年${rocket?'原有业务':''}收入就要达到 ${sales(needSales)}，比预测高 ${((needSales/m.sales28-1)*100).toFixed(1)}%。`,`At forecast sales, break-even requires ${breakeven.toFixed(1)}× and a 15% return requires ${c.hurdle.toFixed(1)}×. At ${m.base}×, a 15% return needs ${sales(needSales)} of 2028 ${rocket?'legacy ':''}sales, ${((needSales/m.sales28-1)*100).toFixed(1)}% above forecast.`)}</p>
-      </section>
+      </details>
       <section class="chapter finalcase">
-        <h3><span>07</span>${t('估值结论 · 2027 年底','Valuation · Year-end 2027')}</h3>
+        <small>${t('按 12 月 24 日收盘价','24 Dec closing price')} · ${money(c.close)}</small>
+        <h3>${t('模型测算 · 2027 年底','Valuation · Year-end 2027')}</h3>
         <p>${rocket?t('先估算原有业务企业价值，加上 Iridium，再减去集团净债务。最后除以预计股数，得到每股价值。','Add Iridium to legacy enterprise value, subtract group net debt, then divide by the projected share count.'):t('将 2028 年预期收入乘以远期市销率，得到 2027 年底的估计市值，再除以预计股数。','Apply the forward sales multiple to 2028 sales for the year-end 2027 market cap, then divide by projected shares.')}</p>
         <div class="equation"><small>${t('基准计算 · 金额用亿美元，股数用亿股','Base case · USD billions and billions of shares')}</small>${eq} = ${money(c.base)}</div>
         <div class="verdict">
@@ -126,9 +155,7 @@ function render(){
           <div><small>${t('倍数不变回报','Constant multiple')}</small><b class="${tone(c.flatRet)}">${pct(c.flatRet)}</b></div>
           <div><small>${t('15% 回报参考价','15% reference price')}</small><b>${money(c.entry)}</b></div>
         </div>
-        <p>${t(`基准情景下，${money(c.close)} 的收盘价偏高。若市场把当前 ${c.flatMultiple.toFixed(1)} 倍的远期估值延续到下一年，按同一组收入预测，目标价会升至 ${money(c.flat)}。两个结果相差 ${money(c.flat-c.base)}，差异完全来自市场愿意给的倍数。`,`The ${money(c.close)} close looks expensive in the base case. Rolling the current ${c.flatMultiple.toFixed(1)}× multiple forward yields ${money(c.flat)} on the same revenue forecast. The entire ${money(c.flat-c.base)} difference comes from the multiple.`)}</p>
-        <p>${rocket?t('因此，单纯相信 Neutron 会成功入轨，还不足以支持这笔投资。关键是首飞之后的订单、发射频率和单位成本能否让市场维持今天的溢价。','A successful first orbit alone is a thin investment case. Orders, cadence and costs after that flight must support a lasting premium.'):t('因此，即使交付顺利、收入翻倍，也可能出现负回报。判断能否维持高倍数，最有用的证据是资本开支高峰过去以后，每股自由现金流能否持续上升。','Even a successful rollout and a doubling of sales can leave a loss. Sustained growth in free cash flow per share after peak investment would make the premium easier to defend.')}</p>
-        <div class="annotation">${t('参考价为基准目标价 ÷ 1.15。倍数不变是独立测算，可能高于乐观情景。','The reference price is the base target divided by 1.15. The constant multiple is a separate test and can exceed the bull case.')}</div>
+        <div class="annotation">${t('参考价为基准目标价 ÷ 1.15。左栏按收盘价 ÷ 基准目标价 − 1 判断相对高低，基准回报则为基准目标价 ÷ 收盘价 − 1。价格带只取悲观、基准、乐观三种情景，未折现。非常乐观和倍数不变单独测算。','The reference price is the base target divided by 1.15. The sidebar compares close to base, while return compares base to close. The band uses undiscounted bear, base and bull targets. The constant multiple is a separate test.')}</div>
       </section>
     </div>
     <div class="split">
