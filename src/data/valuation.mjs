@@ -50,3 +50,36 @@ export function valuationBand({low, base, high, close}) {
     : close.toFixed(2) === base.toFixed(2) ? 'base' : close < base ? 'bear' : 'bull';
   return {side, premium, position, marker:Math.max(0, Math.min(1, position)), pivot:(base - low) / (high - low)};
 }
+
+// Symbols use a bracketed subscript. The same rules are used by the report
+// and the interactive calculations, with amounts and shares in matching units.
+export function formulaRules(en) {
+  const t = (zh, english) => en ? english : zh;
+  return {
+    parts: [
+      'P[2027] = (R[2028, core] × M + EV[Iridium] − D[net]) ÷ N[2027]',
+      t('R 是 2028 年原有业务营收，M 是原有业务的远期 EV/营收倍数。两者相乘，加上 Iridium 企业价值，减去集团净债务 D，再除以 2027 年底预计总股数 N。',
+        'Multiply 2028 legacy sales by the forward EV/sales multiple. Add Iridium enterprise value, subtract group net debt and divide by projected shares at year-end 2027.')
+    ],
+    coreMultiple: [
+      'M = (P[0] × N[0] + D[net] − EV[Iridium]) ÷ R[2027, core]',
+      t('用当时股价 P₀ 乘以估计股数 N₀ 得到集团市值，加上净债务 D，减去 Iridium 企业价值，再除以 2027 年原有业务预计营收 R，得到当时隐含的远期倍数 M。',
+        'Add net debt to equity value, remove Iridium enterprise value, then divide by forecast 2027 legacy revenue.')
+    ],
+    equity: [
+      'P[2027] = R[2028] × (P/S)[forward] ÷ N[2027]',
+      t('2028 年预计营收 R × 远期市销率 P/S ÷ 2027 年底预计总股数 N。','2028 sales × forward price-to-sales ratio ÷ projected shares at year-end 2027.')
+    ],
+    group: [
+      'P[2027] = R[2028, group] × (P/S)[group] ÷ N[2027]',
+      t('合并后 2028 年预计总营收 × 集团远期市销率 ÷ 2027 年底预计总股数。合并营收已包含 Iridium。','2028 combined sales × group forward P/S ÷ projected shares. Combined sales include Iridium.')
+    ],
+    entry: ['P[buy] = P[target] ÷ (1 + r)', t('参考买入价 = 目标股价 ÷（1 + 目标持有期回报率）。','Entry price = target price ÷ (1 + required holding-period return).')],
+    priceReturn: ['r = P[2027] ÷ P[0] − 1', t('持有期股价回报率 = 2027 年底目标价 ÷ 买入价 − 1。','Price return = year-end 2027 price ÷ entry price − 1.')],
+    dilution: ['g[P] = (1 + g[市值]) ÷ (1 + g[股数]) − 1', '每股价格增幅 =（1 + 市值增幅）÷（1 + 股数增幅）− 1。'],
+    ps: ['P = R × (P/S) ÷ N', 'R 为同期营业收入，P/S 为市销率，N 为总股数。'],
+    constantPS: ['P[不变倍数] = P[期末] × (P/S)[期初] ÷ (P/S)[期末]', '保持期末每股营收不变，把期末市销率换回期初市销率。'],
+    expected: ['E(V) = ∑ᵢ pᵢ × Vᵢ', '将各情景的概率 pᵢ 与对应市值 Vᵢ 相乘，再把各项相加。'],
+    forwardPS: ['(P/S)[forward] = V[equity, 2027] ÷ R[2028, group]', '集团远期市销率 = 2027 年底预计股权市值 ÷ 2028 年预计合并营收。']
+  };
+}

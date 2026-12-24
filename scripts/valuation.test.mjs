@@ -1,7 +1,7 @@
 import { research } from '../src/data/equity-research.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculate, coverage, models, valuationBand } from '../src/data/valuation.mjs';
+import { calculate, coverage, models, valuationBand, formulaRules } from '../src/data/valuation.mjs';
 
 test('Coverage lists unique tickers with prices, and only modeled companies have targets', () => {
   const names = new Set(coverage.map(r => r[0]));
@@ -63,4 +63,19 @@ test('Price position uses the actual base, and only the marker is clamped', () =
     if (!c.m) assert.equal(b, null);
     else assert.ok(Math.abs((1+b.premium)*(1+c.ret)-1) < 1e-8);
   }
+});
+
+test('The original equations cover each calculation in the Chinese discussion', () => {
+  const notes = research(false), rules = formulaRules(false);
+  for (const ticker of Object.keys(models)) {
+    const formulas = notes[ticker].sections.flatMap(s=>s.body).filter(b=>b.formula);
+    assert.ok(formulas.length);
+    for (const b of formulas) {
+      assert.ok(rules[b.rule]?.every(text=>text.length > 0), b.formula);
+    }
+  }
+  const historic = calculate(['RKLB','Rocket Lab',57.40]);
+  assert.equal(historic.flatMultiple.toFixed(2),'26.58');
+  assert.equal(historic.flat.toFixed(2),'71.17');
+  assert.equal(historic.price(1.762,26.58).toFixed(2),'71.17');
 });

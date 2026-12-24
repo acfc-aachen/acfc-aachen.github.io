@@ -84,8 +84,7 @@ th,td{text-align:right;border-bottom:1px solid var(--line);padding:11px 12px}
 th:first-child{text-align:left}
 thead th{font-weight:550;background:#f1f6fc;color:#3b5774}
 tbody th{font-weight:570}
-.equation{margin:20px 0 0;background:#eff6ff;padding:18px 20px;border-radius:14px;color:#103e6f;font-size:clamp(18px,2vw,24px);font-weight:620;overflow-wrap:anywhere}
-.equation small,.verdict small{margin-bottom:6px}
+.verdict small{margin-bottom:6px}
 .verdict{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:20px 0 10px}
 .verdict b{font-size:23px}
 .split{display:grid;grid-template-columns:1.12fr 1fr;gap:14px;margin-top:18px}
@@ -139,7 +138,6 @@ footer a:first-child{margin-right:auto}
   .labels{font-size:10px}
   table{font-size:12px}
   th,td{padding:8px 3px;overflow-wrap:anywhere}
-  .equation{padding:14px;font-size:16px}
   .verdict small{min-height:33px}
   .verdict b{font-size:16px}
 }
@@ -180,12 +178,33 @@ footer a:first-child{margin-right:auto}
 .chapter ul{padding-left:1.5em;margin:10px 0;color:#293f55;font-size:16px;line-height:1.85}
 .chapter li+li{margin-top:5px}
 .chapter li::marker{color:var(--blue)}
-.formula{padding:14px 18px;font-size:17px;font-weight:600;background:#eff6ff;color:#103e6f;border-radius:10px;margin-top:14px;overflow-wrap:anywhere}
 .reverse{border-top:1px solid var(--line);margin-top:28px;padding-top:22px}
 .reverse summary{cursor:pointer;color:var(--blue);font-weight:600}
 @media(max-width:780px){
-  .chapter ul,.formula{font-size:15px}
+  .chapter ul{font-size:15px}
   .chapter h4{font-size:16px}
   .chapter .datawrap table{min-width:max-content}
   .chapter .datawrap th,.chapter .datawrap td{padding:9px 7px;max-width:180px;white-space:normal;overflow-wrap:normal}
 }
+
+.formula,.reverse-rules{margin-top:16px;padding:17px 20px;background:#eff6ff;color:#103e6f;border-radius:12px;line-height:1.55;overflow-wrap:anywhere}
+.formula small{color:#466684;font-size:12px;letter-spacing:.02em}
+.symbols{font-family:Cambria,Georgia,"Microsoft YaHei",serif;font-size:20px;line-height:1.6;margin:3px 0}
+.symbols sub{font-size:.64em}
+.meaning{color:#3f5b75;font-size:14px;line-height:1.75}
+.meaning+small{border-top:1px solid #d2e3f6;margin-top:12px;padding-top:10px}
+.substitution{font-weight:620;font-size:17px;margin-top:4px}
+.reverse-rules{font-size:14px;line-height:1.8}
+.reverse-rules div+div{margin-top:4px}
+.lab .formula{padding:12px 14px}
+.lab .meaning{display:none}
+.lab .symbols{font-size:17px}
+.lab .substitution{font-size:15px}
+.lab .meaning+small{margin-top:6px;padding-top:6px}
+@media(max-width:780px){
+  .formula,.reverse-rules{padding:13px 14px}
+  .symbols{font-size:17px}
+  .substitution{font-size:15px}
+  .meaning{font-size:13px}
+}
+.symbols,.substitution{text-wrap:balance}

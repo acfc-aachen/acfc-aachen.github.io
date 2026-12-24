@@ -1,5 +1,5 @@
 import { research } from '../data/equity-research.mjs';
-import { coverage, calculate, valuationBand } from '../data/valuation.mjs';
+import { coverage, calculate, valuationBand, formulaRules } from '../data/valuation.mjs';
 
 const en=document.documentElement.lang==='en';
 const t=(zh,english)=>en?english:zh;
@@ -93,12 +93,27 @@ const headline=c=>`<div class="companyline"><h2>${c.name} <small>${c.symbol}</sm
   <a href="${history(c.symbol)}" target="_blank" rel="noopener noreferrer">${money(c.close)} ↗</a></div>`;
 const inline = text => text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
   .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
+const rules = formulaRules(en);
+const units = t('金额用亿美元，股数用亿股','USD billions and billions of shares');
+function equation(key, values, note='') {
+  const [expression, meaning] = rules[key];
+  const symbols = inline(expression).replace(/\[([^\]]+)\]/g, '<sub>$1</sub>');
+  return `<div class="formula" data-rule="${key}">
+    <small>${t('原始公式','Formula')}</small>
+    <div class="symbols">${symbols}</div>
+    <div class="meaning">${inline(meaning)}</div>
+    <small>${t('代入数值','Calculation')}${note?' · '+inline(note):''}</small>
+    <div class="substitution">${inline(values)}</div>
+  </div>`;
+}
 function block(b) {
   if (typeof b === 'string') return '<p>'+inline(b)+'</p>';
   if (b.table) return table(b.table.map(row=>row.map(inline)));
   if (b.list) return '<ul>'+b.list.map(item=>'<li>'+inline(item)+'</li>').join('')+'</ul>';
   if (b.heading) return '<h4>'+inline(b.heading)+'</h4>';
-  return '<div class="formula">'+inline(b.formula)+'</div>';
+  const note = {equity:'金额用十亿美元，股数用十亿股',coreMultiple:units,parts:units,group:units,forwardPS:'金额用亿美元'};
+  if (b.rule==='ps') return '<div class="formula"><small>原始公式</small><div class="symbols">'+rules.ps[0]+'</div><div class="meaning">'+inline(b.formula)+'。'+rules.ps[1]+'</div></div>';
+  return equation(b.rule,b.formula,note[b.rule]);
 }
 function chapter(s,i){
   return `<section class="chapter"><h3><span>0${i+1}</span>${s.title}</h3>
@@ -129,27 +144,35 @@ function render(){
     t(['持有期回报','对应股价','所需倍数','基准倍数下所需营收'],['Return','Price','Multiple','Sales at base multiple']),
     ...[0,0.15,0.30].map(r=>[pct(r),money(c.close*(1+r)),((c.close*(1+r)*m.shares27+m.debt-m.otherEV)/m.sales28).toFixed(1)+'×',sales((c.close*(1+r)*m.shares27+m.debt-m.otherEV)/m.base)])
   ];
-  const eq=rocket
-    ? t('（17.62 × 18 ＋ 63.3 − 5）÷ 7.40','(1.762 × 18 + 6.33 − 0.50) ÷ 0.740')
-    : t('60.85 × 22 ÷ 3.66','6.085 × 22 ÷ 0.366');
+  const rule = rocket ? 'parts' : 'equity';
+  const amount = n => String(+(n * (en ? 1 : 10)).toFixed(4));
+  function substitution(revenue, multiple) {
+    const core = amount(revenue)+' × '+multiple;
+    const value = rocket ? '('+core+' + '+amount(m.otherEV)+' − '+amount(m.debt)+')' : core;
+    return 'P₂₀₂₇ = '+value+' ÷ '+amount(m.shares27)+' ≈ '+money(c.price(revenue,multiple));
+  }
   q('#research').innerHTML=`
     <div class="paper">
       ${headline(c)}
-      <div class="annotation">${t('估值对话原文节选 · 原文沿用 12 月 23 日收盘价，左栏和文末测算采用 12 月 24 日收盘价。','Research summary based on the 23 Dec close. The watchlist and calculator use the 24 Dec close.')}</div>
       ${en?'<p class="lead">'+report.lead+'</p>':''}
       ${report.sections.map(chapter).join('')}
       <details class="reverse">
         <summary>${t('不同回报对应的收入与估值倍数','Sales and multiples required for each return')}</summary>
         <p>${t('假设持有到 2027 年底。下表从同一个收盘价出发，分别固定收入或固定倍数，看另一项需要达到多少。最后两列是两条独立路径。','Assume a sale at the end of 2027. The last two columns give alternative paths to each return, holding either forecast sales or the base multiple fixed.')}</p>
         <p>${rocket?t('这里仅调整原有业务。Iridium 企业价值固定为 63.3 亿美元，集团净债务 5 亿美元，股数 7.4 亿股。','Only legacy sales change. Iridium stays at $6.33B, net debt at $500M and shares at 740M.'):t('用 2028 年预计收入 60.85 亿美元和预计股数 3.66 亿股反算所需市销率。','The P/S hurdle uses $6.085B in 2028 sales and 366M shares.')}</p>
+        <div class="reverse-rules">
+          <div>${t('目标股价 = 收盘价 ×（1 + 目标回报率）','Target price = close × (1 + required return)')}</div>
+          <div>${rocket?t('原有业务所需企业价值 = 目标股价 × 预计股数 + 集团净债务 − Iridium 企业价值','Required legacy EV = target price × shares + group net debt − Iridium EV'):t('所需市值 = 目标股价 × 预计股数','Required equity value = target price × shares')}</div>
+          <div>${rocket?t('所需倍数 = 原有业务所需企业价值 ÷ 原有业务预计营收','Required multiple = required legacy EV ÷ forecast legacy sales'):t('所需市销率 = 所需市值 ÷ 预计营收','Required P/S = required equity value ÷ forecast sales')}</div>
+          <div>${rocket?t('所需原有业务营收 = 原有业务所需企业价值 ÷ 基准倍数','Required legacy sales = required legacy EV ÷ base multiple'):t('所需营收 = 所需市值 ÷ 基准市销率','Required sales = required equity value ÷ base P/S')}</div>
+        </div>
         ${table(reverse)}
         <p>${t(`在预计营收下，保本需要 ${breakeven.toFixed(1)} 倍，获得 15% 回报需要 ${c.hurdle.toFixed(1)} 倍。如果市场只给 ${m.base} 倍，要赚 15%，2028 年${rocket?'原有业务':''}收入就要达到 ${sales(needSales)}，比预测高 ${((needSales/m.sales28-1)*100).toFixed(1)}%。`,`At forecast sales, break-even requires ${breakeven.toFixed(1)}× and a 15% return requires ${c.hurdle.toFixed(1)}×. At ${m.base}×, a 15% return needs ${sales(needSales)} of 2028 ${rocket?'legacy ':''}sales, ${((needSales/m.sales28-1)*100).toFixed(1)}% above forecast.`)}</p>
       </details>
       <section class="chapter finalcase">
         <small>${t('按 12 月 24 日收盘价','24 Dec closing price')} · ${money(c.close)}</small>
         <h3>${t('模型测算 · 2027 年底','Valuation · Year-end 2027')}</h3>
-        <p>${rocket?t('先估算原有业务企业价值，加上 Iridium，再减去集团净债务。最后除以预计股数，得到每股价值。','Add Iridium to legacy enterprise value, subtract group net debt, then divide by the projected share count.'):t('将 2028 年预期收入乘以远期市销率，得到 2027 年底的估计市值，再除以预计股数。','Apply the forward sales multiple to 2028 sales for the year-end 2027 market cap, then divide by projected shares.')}</p>
-        <div class="equation"><small>${t('基准计算 · 金额用亿美元，股数用亿股','Base case · USD billions and billions of shares')}</small>${eq} = ${money(c.base)}</div>
+        ${equation(rule,substitution(m.sales28,m.base),t('基准情景 · ','Base case · ')+units)}
         <div class="verdict">
           <div><small>${t('基准回报','Base return')}</small><b class="${tone(c.ret)}">${pct(c.ret)}</b></div>
           <div><small>${t('倍数不变回报','Constant multiple')}</small><b class="${tone(c.flatRet)}">${pct(c.flatRet)}</b></div>
@@ -174,6 +197,7 @@ function render(){
         <input id="rev" type="range" min="${Math.floor(m.sales28*600)}" max="${Math.ceil(m.sales28*1500)}" step="1" value="${Math.round(m.sales28*1000)}">
         <label for="mult">${unit} <output id="multiple"></output></label>
         <input id="mult" type="range" min="5" max="45" step="0.5" value="${m.base}">
+        ${equation(rule,substitution(m.sales28,m.base),units)}
         <div class="result" aria-live="polite"></div>
         <p>${rocket?t('此处固定 Iridium 企业价值 63.3 亿美元。','Iridium stays at $6.33B in this calculator.'):t('调整只影响此处的测算。','Changes apply only to this calculator.')}</p>
       </section>
@@ -187,6 +211,7 @@ function render(){
     q('#sales').textContent=sales(revenue);
     rev.setAttribute('aria-valuetext',sales(revenue));
     q('#multiple').textContent=multiple+'×';
+    q('.lab .substitution').textContent=substitution(revenue,multiple);
     q('.result').innerHTML=`<span><small>${t('模拟目标价','Model price')}</small>${money(price)}</span><span class="${tone(r)}"><small>${t('模拟回报','Return')}</small>${pct(r)}</span>`;
   }
   rev.oninput=mult.oninput=update;
