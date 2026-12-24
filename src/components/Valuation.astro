@@ -1,0 +1,46 @@
+---
+import '../styles/valuation.css';
+const en = Astro.props.lang === 'en';
+const home = en ? '/en/' : '/';
+const base = 'https://acfc-aachen.github.io';
+const title = en ? 'Equity Valuation' : '个股估值';
+---
+<!doctype html>
+<html lang={en ? 'en' : 'zh-CN'}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} — ACFC</title>
+    <meta name="description" content={en ? 'Explore year-end 2027 share price scenarios and valuation assumptions for selected US-listed companies.' : '比较美股公司的 2027 年底股价情景，检验收入增长和估值倍数对回报的影响。'} />
+    <link rel="icon" href="/favicon.png" />
+    <link rel="canonical" href={base + home + 'valuation/'} />
+    <link rel="alternate" hreflang="zh-CN" href={base + '/valuation/'} />
+    <link rel="alternate" hreflang="en" href={base + '/en/valuation/'} />
+  </head>
+  <body>
+    <a class="skip" href="#main">{en ? 'Skip to content' : '跳至正文'}</a>
+    <header>
+      <nav class="wrap">
+        <a class="brand" href={home}><img src="/acfc-logo.png" alt="" width="44" height="44"/> <span>ACFC<small>AACHEN</small></span></a>
+        <a href={home + 'market-watch/'}>{en ? 'Market Watch' : '市场监控'}</a>
+        <a class="language" href={en ? '/valuation/' : '/en/valuation/'}>{en ? '中文 ↗' : 'EN ↗'}</a>
+      </nav>
+    </header>
+    <main class="wrap" id="main">
+      <div class="intro">
+        <div><div class="kicker">ACFC　/　EQUITY RESEARCH</div><h1>{title}</h1></div>
+        <div class="stamp">{en ? 'Closing prices · 23 Dec 2026' : '收盘价 · 2026 年 12 月 23 日'}<br/>{en ? 'Year-end 2027 scenarios · USD · Static snapshot' : '2027 年底情景 · 美元 · 静态快照'}</div>
+      </div>
+      <div id="desk"></div>
+      <noscript>{en ? 'Enable JavaScript to compare valuation scenarios.' : '启用 JavaScript 后可查看估值对比。'}</noscript>
+      <aside>{en ? 'For discussion and education only. These scenarios use historical prices and model assumptions. They exclude dividends, taxes, fees and exchange rate movements. No investment advice.' : '仅供学习与讨论。情景测算基于历史收盘价与模型假设，未计股息、税费和汇率变化，不构成投资建议。'}</aside>
+    </main>
+    <footer class="wrap">
+      <a href={home}>← {en ? 'Back to ACFC' : '返回 ACFC'}</a>
+      <a href="/impressum/">Impressum</a><a href="/datenschutz/">Datenschutz</a>
+    </footer>
+    <script>
+      import '../scripts/valuation.mjs';
+    </script>
+  </body>
+</html>
