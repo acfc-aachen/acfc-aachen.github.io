@@ -3,12 +3,17 @@
 export const coverage = [
   ['NET','Cloudflare',396.92], ['RKLB','Rocket Lab',56.44],
   ['ANT','Anthropic',157.05], ['INTC','Intel',57.07], ['TSLA','Tesla',393.52],
-  ['SPCX','SpaceX',155.15], ['AMZN','Amazon',274.21], ['GOOGL','Alphabet A',292.91],
+  ['SPCX','SpaceX',155.15], ['AMZN','Amazon',274.21], ['GOOGL','Alphabet (Google)',292.91],
   ['MSFT','Microsoft',466.63], ['NVDA','NVIDIA',141.83], ['AAPL','Apple',345.67],
   ['TSM','TSMC ADR',348.11], ['UNH','UnitedHealth',350.35], ['BRK.B','Berkshire Hathaway B',587.84],
   ['MCD',"McDonald’s",287.03], ['KO','Coca-Cola',94.07]
 ];
 export const models = {
+  GOOGL: {
+    method:'pe', sales27:620, sales28:750, margin:0.33, tax:0.18, shares28:12.5,
+    low:[680,16,0.29], base:20, high:[800,24,0.36],
+    consensusEPS27:14.92, consensusEPS28:18.43
+  },
   NET: {
     sales27:4.194, sales28:6.085, sharesNow:0.35839, shares27:0.366,
     low:[5.2,16,0], base:22, high:[6.085,28,0], otherEV:0, debt:0,
@@ -31,13 +36,21 @@ export function calculate([symbol,name,close]) {
   const m=models[symbol];
   if (!m) return {symbol,name,close};
   const {sales27,sales28,sharesNow,shares27,otherEV,debt}=m;
-  const flatMultiple=(close*sharesNow+debt-otherEV)/sales27;
-  const price=(sales,multiple,other=otherEV)=>(sales*multiple+other-debt)/shares27;
+  const earnings = m.method==='pe';
+  // The third parameter is operating margin for P/E and acquired EV for sum-of-parts.
+  const eps=(revenue,margin=m.margin)=>revenue*margin*(1-m.tax)/m.shares28;
+  const price = earnings
+    ? (revenue,pe,margin)=>eps(revenue,margin)*pe
+    : (sales,multiple,other=otherEV)=>(sales*multiple+other-debt)/shares27;
+  const requiredMultiple = target => earnings ? target/eps(sales28) : (target*shares27+debt-otherEV)/sales28;
+  const requiredRevenue = target => earnings ? target*m.shares28/(m.margin*(1-m.tax)*m.base) : (target*shares27+debt-otherEV)/m.base;
+  // Roll the market forecast forward using consensus in both years.
+  const flatMultiple=earnings ? close/m.consensusEPS27 : (close*sharesNow+debt-otherEV)/sales27;
+  const flat=earnings ? m.consensusEPS28*flatMultiple : price(sales28,flatMultiple);
   const base=price(sales28,m.base);
-  const flat=price(sales28,flatMultiple);
-  return {symbol,name,close,m,price,flatMultiple,base,flat,low:price(...m.low),high:price(...m.high),
+  return {symbol,name,close,m,price,requiredRevenue,requiredMultiple,flatMultiple,base,flat,low:price(...m.low),high:price(...m.high),
     ret:base/close-1, flatRet:flat/close-1, entry:base/1.15,
-    hurdle:(close*1.15*shares27+debt-otherEV)/sales28};
+    hurdle:requiredMultiple(close*1.15)};
 }
 
 // Compare the dated close with the three modeled year-end prices.
@@ -56,6 +69,18 @@ export function valuationBand({low, base, high, close}) {
 export function formulaRules(en) {
   const t = (zh, english) => en ? english : zh;
   return {
+    peTarget: ['P[2027] = R[2028] × m × (1 − t) ÷ N[2028] × PE[forward]',
+      t('2028 年预计营收 R 乘以营业利润率 m 和税后保留比例 (1 − t)，除以稀释股数 N 得到每股收益，再乘以远期市盈率。','Multiply 2028 sales R by operating margin m and (1 − tax rate t). Divide by diluted shares N and apply the forward P/E.')],
+    normalEPS: ['EPS = EBIT × (1 − t) ÷ N',t('营业利润扣除假设税费后除以稀释股数。假设经常性净财务损益约为零。','After-tax operating profit divided by diluted shares, assuming recurring net financial income near zero.')],
+    pe: ['P/E = P ÷ EPS',t('每股价格除以相应年份的每股收益。','Price divided by earnings per share for the stated year.')],
+    cloudConversion: ['R[24m] = B × c',t('在手订单 B 乘以预计在随后 24 个月确认的比例 c。','Backlog B times the proportion c expected to convert in the next 24 months.')],
+    capexSum: ['CapEx[total] = ∑ CapEx[year]',t('三年预计资本开支合计。','Total forecast capital expenditure over three years.')],
+    depreciation: ['D = CapEx × w ÷ L',t('假设资本开支中设备占比为 w，设备按 L 年直线折旧，无残值。','Annual straight-line depreciation on the equipment share w over L years, assuming no residual value.')],
+    fcf: ['FCF = CFO − CapEx',t('经营现金流减去购置物业和设备的现金支出。','Operating cash flow less cash spent on property and equipment.')],
+    peFlat: ['P[2027] = EPS[2028] × (P[0] ÷ EPS[2027])',t('两年都使用市场一致预期。将当前远期市盈率延续一年。','Apply today’s forward P/E to next year’s earnings, using consensus EPS for both years.')],
+    goal: ['P[target] = P[0] × (1 + r)',t('收盘价乘以一加目标回报率。','Close times one plus the required return.')],
+    requiredEPS: ['EPS[2028] = P[target] ÷ PE[forward]',t('目标价除以假设的远期市盈率。','Target price divided by the assumed forward P/E.')],
+    requiredSales: ['R[2028] = P[target] × N ÷ (PE × m × (1 − t))',t('固定市盈率、营业利润率、税率及稀释股数，反推所需营收。','Solve for revenue at a fixed P/E, operating margin, tax rate and diluted share count.')],
     parts: [
       'P[2027] = (R[2028, core] × M + EV[Iridium] − D[net]) ÷ N[2027]',
       t('R 是 2028 年原有业务营收，M 是原有业务的远期 EV/营收倍数。两者相乘，加上 Iridium 企业价值，减去集团净债务 D，再除以 2027 年底预计总股数 N。',

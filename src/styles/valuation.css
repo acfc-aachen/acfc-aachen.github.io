@@ -208,3 +208,7 @@ footer a:first-child{margin-right:auto}
   .meaning{font-size:13px}
 }
 .symbols,.substitution{text-wrap:balance}
+
+.companyline + .chapter{border-top:0;padding-top:0;margin-top:24px}
+.bottomlinks{flex-wrap:wrap}
+.bottomlinks #backtop{margin-left:auto}

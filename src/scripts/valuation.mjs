@@ -113,10 +113,10 @@ function block(b) {
   if (b.heading) return '<h4>'+inline(b.heading)+'</h4>';
   const note = {equity:'金额用十亿美元，股数用十亿股',coreMultiple:units,parts:units,group:units,forwardPS:'金额用亿美元'};
   if (b.rule==='ps') return '<div class="formula"><small>原始公式</small><div class="symbols">'+rules.ps[0]+'</div><div class="meaning">'+inline(b.formula)+'。'+rules.ps[1]+'</div></div>';
-  return equation(b.rule,b.formula,note[b.rule]);
+  return equation(b.rule,b.formula,b.note||note[b.rule]);
 }
 function chapter(s,i){
-  return `<section class="chapter"><h3><span>0${i+1}</span>${s.title}</h3>
+  return `<section class="chapter"><h3><span>${String(i+1).padStart(2,'0')}</span>${s.title}</h3>
   ${s.body.map(block).join("")}${table(s.table)}${paragraphs(s.after)}
   <div class="sources">${s.refs.map(k=>source(...reports.references[k])).join('')}</div></section>`;
 }
@@ -130,7 +130,8 @@ function render(){
       <div class="sources">${ready.map(r=>`<a href="#${r.symbol}">${r.name} →</a>`).join('')}</div></div>`;
     return;
   }
-  const unit=rocket?'EV / Revenue':'P/S';
+  const pe=m.method==='pe';
+  const unit=pe?t('远期市盈率','Forward P/E'):rocket?'EV / Revenue':'P/S';
   const cases=[
     [t('悲观','Bear'),c.low,m.low[1]],
     [t('基准','Base'),c.base,m.base],
@@ -138,15 +139,16 @@ function render(){
     [t('倍数不变','Constant'),c.flat,c.flatMultiple]
   ];
   const limit=Math.max(.5,...cases.map(([,p])=>Math.abs(p/c.close-1)));
-  const breakeven=(c.close*m.shares27+m.debt-m.otherEV)/m.sales28;
-  const needSales=(c.close*1.15*m.shares27+m.debt-m.otherEV)/m.base;
+  const breakeven=c.requiredMultiple(c.close);
+  const needSales=c.requiredRevenue(c.close*1.15);
   const reverse=[
     t(['持有期回报','对应股价','所需倍数','基准倍数下所需营收'],['Return','Price','Multiple','Sales at base multiple']),
-    ...[0,0.15,0.30].map(r=>[pct(r),money(c.close*(1+r)),((c.close*(1+r)*m.shares27+m.debt-m.otherEV)/m.sales28).toFixed(1)+'×',sales((c.close*(1+r)*m.shares27+m.debt-m.otherEV)/m.base)])
+    ...[0,0.15,0.30].map(r=>[pct(r),money(c.close*(1+r)),c.requiredMultiple(c.close*(1+r)).toFixed(1)+'×',sales(c.requiredRevenue(c.close*(1+r)))])
   ];
-  const rule = rocket ? 'parts' : 'equity';
+  const rule = pe ? 'peTarget' : rocket ? 'parts' : 'equity';
   const amount = n => String(+(n * (en ? 1 : 10)).toFixed(4));
-  function substitution(revenue, multiple) {
+  function substitution(revenue, multiple, margin=m.margin) {
+    if (pe) return 'P₂₀₂₇ = '+amount(revenue)+' × '+ +(margin*100).toFixed(2)+'% × '+ +((1-m.tax)*100).toFixed(2)+'% ÷ '+amount(m.shares28)+' × '+multiple+' ≈ '+money(c.price(revenue,multiple,margin));
     const core = amount(revenue)+' × '+multiple;
     const value = rocket ? '('+core+' + '+amount(m.otherEV)+' − '+amount(m.debt)+')' : core;
     return 'P₂₀₂₇ = '+value+' ÷ '+amount(m.shares27)+' ≈ '+money(c.price(revenue,multiple));
@@ -154,18 +156,22 @@ function render(){
   q('#research').innerHTML=`
     <div class="paper">
       ${headline(c)}
-      ${en?'<p class="lead">'+report.lead+'</p>':''}
+      ${en&&report.lead?'<p class="lead">'+report.lead+'</p>':''}
       ${report.sections.map(chapter).join('')}
       <details class="reverse">
         <summary>${t('不同回报对应的收入与估值倍数','Sales and multiples required for each return')}</summary>
         <p>${t('假设持有到 2027 年底。下表从同一个收盘价出发，分别固定收入或固定倍数，看另一项需要达到多少。最后两列是两条独立路径。','Assume a sale at the end of 2027. The last two columns give alternative paths to each return, holding either forecast sales or the base multiple fixed.')}</p>
-        <p>${rocket?t('这里仅调整原有业务。Iridium 企业价值固定为 63.3 亿美元，集团净债务 5 亿美元，股数 7.4 亿股。','Only legacy sales change. Iridium stays at $6.33B, net debt at $500M and shares at 740M.'):t('用 2028 年预计收入 60.85 亿美元和预计股数 3.66 亿股反算所需市销率。','The P/S hurdle uses $6.085B in 2028 sales and 366M shares.')}</p>
+        ${pe?`<div class="reverse-rules">
+          <div>${t('目标股价 = 收盘价 ×（1 + 目标回报率）','Target = close × (1 + required return)')}</div>
+          <div>${t('所需远期 PE = 目标股价 ÷ 基准每股盈利 16.236 美元','Required forward P/E = target ÷ $16.236 base EPS')}</div>
+          <div>${t('所需营收（亿美元）= 目标股价 × 125 ÷（20 × 33% × 82%）','Required sales ($B) = target × 12.5 ÷ (20 × 33% × 82%)')}</div>
+        </div>`:`<p>${rocket?t('这里仅调整原有业务。Iridium 企业价值固定为 63.3 亿美元，集团净债务 5 亿美元，股数 7.4 亿股。','Only legacy sales change. Iridium stays at $6.33B, net debt at $500M and shares at 740M.'):t('用 2028 年预计收入 60.85 亿美元和预计股数 3.66 亿股反算所需市销率。','The P/S hurdle uses $6.085B in 2028 sales and 366M shares.')}</p>
         <div class="reverse-rules">
           <div>${t('目标股价 = 收盘价 ×（1 + 目标回报率）','Target price = close × (1 + required return)')}</div>
           <div>${rocket?t('原有业务所需企业价值 = 目标股价 × 预计股数 + 集团净债务 − Iridium 企业价值','Required legacy EV = target price × shares + group net debt − Iridium EV'):t('所需市值 = 目标股价 × 预计股数','Required equity value = target price × shares')}</div>
           <div>${rocket?t('所需倍数 = 原有业务所需企业价值 ÷ 原有业务预计营收','Required multiple = required legacy EV ÷ forecast legacy sales'):t('所需市销率 = 所需市值 ÷ 预计营收','Required P/S = required equity value ÷ forecast sales')}</div>
           <div>${rocket?t('所需原有业务营收 = 原有业务所需企业价值 ÷ 基准倍数','Required legacy sales = required legacy EV ÷ base multiple'):t('所需营收 = 所需市值 ÷ 基准市销率','Required sales = required equity value ÷ base P/S')}</div>
-        </div>
+        </div>`}
         ${table(reverse)}
         <p>${t(`在预计营收下，保本需要 ${breakeven.toFixed(1)} 倍，获得 15% 回报需要 ${c.hurdle.toFixed(1)} 倍。如果市场只给 ${m.base} 倍，要赚 15%，2028 年${rocket?'原有业务':''}收入就要达到 ${sales(needSales)}，比预测高 ${((needSales/m.sales28-1)*100).toFixed(1)}%。`,`At forecast sales, break-even requires ${breakeven.toFixed(1)}× and a 15% return requires ${c.hurdle.toFixed(1)}×. At ${m.base}×, a 15% return needs ${sales(needSales)} of 2028 ${rocket?'legacy ':''}sales, ${((needSales/m.sales28-1)*100).toFixed(1)}% above forecast.`)}</p>
       </details>
@@ -178,6 +184,7 @@ function render(){
           <div><small>${t('倍数不变回报','Constant multiple')}</small><b class="${tone(c.flatRet)}">${pct(c.flatRet)}</b></div>
           <div><small>${t('15% 回报参考价','15% reference price')}</small><b>${money(c.entry)}</b></div>
         </div>
+        ${pe?'<div class="annotation">'+t('倍数不变情景使用市场预计的 2027、2028 年 EPS，分别为 $14.92 和 $18.43。基准情景使用模型 EPS $16.236。','The constant multiple uses consensus EPS of $14.92 and $18.43. The base case uses modeled EPS of $16.236.')+'</div>':''}
         <div class="annotation">${t('参考价为基准目标价 ÷ 1.15。左栏按收盘价 ÷ 基准目标价 − 1 判断相对高低，基准回报则为基准目标价 ÷ 收盘价 − 1。价格带只取悲观、基准、乐观三种情景，未折现。非常乐观和倍数不变单独测算。','The reference price is the base target divided by 1.15. The sidebar compares close to base, while return compares base to close. The band uses undiscounted bear, base and bull targets. The constant multiple is a separate test.')}</div>
       </section>
     </div>
@@ -189,33 +196,39 @@ function render(){
           const r=price/c.close-1,w=Math.abs(r)*50/limit;
           return `<div class="chart"><span>${label}<small>${+mult.toFixed(2)}×</small></span><div class="track ${tone(r)}" aria-hidden="true"><i style="left:${r<0?50-w:50}%;width:${w}%"></i></div><b>${money(price)}</b><b class="${tone(r)}">${pct(r)}</b></div>`;
         }).join('')}
+        ${pe?'<p>'+t('悲观、基准、乐观情景的营业利润率分别为 29%、33%、36%。倍数不变情景按市场盈利预期计算。','Operating margins are 29%, 33% and 36% in the bear, base and bull cases. Constant P/E uses consensus EPS.')+'</p>':''}
         <p>${t('中线为零回报。悲观与乐观情景的营收假设分别为 ','The centre line is zero return. Bear and bull sales are ')}${sales(m.low[0])} / ${sales(m.high[0])}${rocket?t('（原有业务）',' (legacy business)'):''}${t('。','.')}</p>
       </section>
       <section class="panel lab">
         <div class="top"><h3>${t('调整假设','Test assumptions')}</h3><button type="button" id="reset">${t('恢复基准','Reset')}</button></div>
         <label for="rev">${rocket?t('2028 原有业务收入','2028 legacy sales'):t('2028 营收','2028 revenue')} <output id="sales"></output></label>
-        <input id="rev" type="range" min="${Math.floor(m.sales28*600)}" max="${Math.ceil(m.sales28*1500)}" step="1" value="${Math.round(m.sales28*1000)}">
+        <input id="rev" type="range" min="${Math.floor(m.sales28*600)}" max="${Math.ceil(m.sales28*1500)}" step="${pe?1000:1}" value="${Math.round(m.sales28*1000)}">
+        ${pe?`<label for="margin">${t('营业利润率','Operating margin')} <output id="marginValue"></output></label>
+        <input id="margin" type="range" min="15" max="50" step="0.5" value="${m.margin*100}">`:''}
         <label for="mult">${unit} <output id="multiple"></output></label>
         <input id="mult" type="range" min="5" max="45" step="0.5" value="${m.base}">
         ${equation(rule,substitution(m.sales28,m.base),units)}
         <div class="result" aria-live="polite"></div>
-        <p>${rocket?t('此处固定 Iridium 企业价值 63.3 亿美元。','Iridium stays at $6.33B in this calculator.'):t('调整只影响此处的测算。','Changes apply only to this calculator.')}</p>
+        <p>${pe?t('假设有效税率 18%、稀释股数 125 亿股。调整仅影响模拟值。','Assumes 18% tax and 12.5B diluted shares. Changes affect only this simulation.'):rocket?t('此处固定 Iridium 企业价值 63.3 亿美元。','Iridium stays at $6.33B in this calculator.'):t('调整只影响此处的测算。','Changes apply only to this calculator.')}</p>
       </section>
     </div>
-    <div class="bottomlinks"><a href="#${rocket?'NET':'RKLB'}">${t('另一篇研报','Read next')} · ${rocket?'Cloudflare':'Rocket Lab'} →</a><button type="button" id="backtop">${t('回到顶部','Back to top')} ↑</button></div>`;
+    <div class="bottomlinks">${ready.filter(r=>r!==c).map(r=>`<a href="#${r.symbol}">${r.name} →</a>`).join('')}<button type="button" id="backtop">${t('回到顶部','Back to top')} ↑</button></div>`;
   q('#backtop').onclick=()=>window.scrollTo(0,0);
-  const rev=q('#rev'), mult=q('#mult');
+  const rev=q('#rev'), mult=q('#mult'), margin=q('#margin');
   function update(){
     const revenue=Number(rev.value)/1000, multiple=Number(mult.value);
-    const price=c.price(revenue,multiple),r=price/c.close-1;
+    const rate=pe?Number(margin.value)/100:undefined;
+    if(pe) q('#marginValue').textContent=margin.value+'%';
+    const price=c.price(revenue,multiple,rate),r=price/c.close-1;
     q('#sales').textContent=sales(revenue);
     rev.setAttribute('aria-valuetext',sales(revenue));
     q('#multiple').textContent=multiple+'×';
-    q('.lab .substitution').textContent=substitution(revenue,multiple);
+    q('.lab .substitution').textContent=substitution(revenue,multiple,rate);
     q('.result').innerHTML=`<span><small>${t('模拟目标价','Model price')}</small>${money(price)}</span><span class="${tone(r)}"><small>${t('模拟回报','Return')}</small>${pct(r)}</span>`;
   }
+  if(pe) margin.oninput=update;
   rev.oninput=mult.oninput=update;
-  q('#reset').onclick=()=>{rev.value=rev.defaultValue;mult.value=mult.defaultValue;update()};
+  q('#reset').onclick=()=>{rev.value=rev.defaultValue;mult.value=mult.defaultValue;if(pe) margin.value=margin.defaultValue;update()};
   update();
 }
 list();

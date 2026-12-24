@@ -79,3 +79,24 @@ test('The original equations cover each calculation in the Chinese discussion', 
   assert.equal(historic.flat.toFixed(2),'71.17');
   assert.equal(historic.price(1.762,26.58).toFixed(2),'71.17');
 });
+
+test('GOOGL prices use operating margins while the constant multiple uses consensus EPS', () => {
+  const g=calculate(coverage.find(([ticker])=>ticker==='GOOGL'));
+  assert.deepEqual([g.low,g.base,g.high,g.flat,g.entry].map(x=>x.toFixed(2)),
+    ['206.98','324.72','453.43','361.82','282.37']);
+  assert.equal(g.price(750,20,.335).toFixed(2),'329.64');
+  assert.equal(g.flatMultiple,292.91/14.92);
+  for(const r of [0,.15,.30]) {
+    const target=g.close*(1+r);
+    assert.ok(Math.abs(g.price(g.requiredRevenue(target),g.m.base)-target)<1e-8);
+    assert.ok(Math.abs(g.price(g.m.sales28,g.requiredMultiple(target))-target)<1e-8);
+  }
+  for(const en of [false,true]) {
+    const {sections}=research(en).GOOGL;
+    assert.equal(sections.length,11);
+    for(const block of sections.flatMap(s=>s.body)) {
+      if(block.table) assert.ok(block.table.every(row=>row.length===block.table[0].length));
+      if(block.rule) assert.ok(formulaRules(en)[block.rule]);
+    }
+  }
+});

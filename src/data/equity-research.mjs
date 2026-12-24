@@ -1,3 +1,4 @@
+import { alphabetReport } from './alphabet.mjs';
 import { excerpts } from './valuation-excerpts.mjs';
 
 // The English edition is an editorial summary, separate from the original Chinese text.
@@ -300,5 +301,6 @@ export function research(en) {
     shares:[t('股本变化','Share count'),'https://stockanalysis.com/stocks/rklb/statistics/'],
     rHistory:[t('历年市销率','Historical P/S'),'https://stockanalysis.com/stocks/rklb/financials/ratios/']
   };
-  return { ...(en ? english : excerpts), references };
+  const google=alphabetReport(en);
+  return { ...(en ? english : excerpts), GOOGL:google.report, references:{...references,...google.references} };
 }
