@@ -1,3 +1,4 @@
+import {nvCase} from '../data/nvidia-model.mjs';
 import {appleCase} from '../data/apple-model.mjs';
 import {tsmCase,tsmSubstitution} from '../data/tsm-model.mjs';
 import {restaurantEconomics} from '../data/mcd-model.mjs';
@@ -92,7 +93,26 @@ export function appleLab(c,{t,money,pct,tone,sales,equation,units}){
   return dividendLab({fields,model,substitution,note,close,t,money,pct,tone,equation,units,rule:'appleTarget',base});
 }
 
-function dividendLab({fields,model,substitution,note,close,t,money,pct,tone,equation,units,rule,base}){
+export function nvLab(c,{t,money,pct,tone,sales,equation,units}){
+  const base=c.scenarios[1], close=c.close;
+  const amount=x=>String(+(x*t(10,1)).toFixed(4));
+  const rate=x=>+(x*100).toFixed(2)+'%';
+  const fields=[
+    ['rev',t('FY2029 营收','FY2029 revenue'),300,1100,1,base.revenue,sales],
+    ['margin',t('毛利率','Gross margin'),50,80,.5,base.margin*100,x=>x+'%'],
+    ['opex',t('营业费用','Operating expenses'),35,100,.5,base.opex,sales],
+    ['tax',t('税率','Tax rate'),10,30,.5,base.tax*100,x=>x+'%'],
+    ['shares',t('稀释股数','Diluted shares'),20,26,.1,base.shares,x=>amount(x)+t(' 亿股','B')],
+    ['mult',t('远期市盈率','Forward P/E'),5,30,.5,base.pe,x=>x+'×'],
+    ['dividend',t('持有期每股股息','Dividends per share'),0,4,.05,c.m.dividend,money]
+  ];
+  const model=([revenue,margin,opex,tax,shares,pe])=>nvCase({revenue,margin:margin/100,opex,tax:tax/100,shares,pe});
+  const substitution=(s=base)=>'P₂₀₂₇ = ('+amount(s.revenue)+' × '+rate(s.margin)+' − '+amount(s.opex)+') × '+rate(1-s.tax)+' ÷ '+amount(s.shares)+' × '+s.pe+' ≈ '+money(s.price);
+  const note=t('营业外净收益按零计算。调整仅影响模拟值，股息只影响含息回报和含息参考价。','Net non-operating income is zero. Changes apply to the simulation only. Dividends affect total return and the dividend-inclusive entry price.');
+  return dividendLab({fields,model,substitution,note,close,t,money,pct,tone,equation,units,sales,rule:'nvTarget',base});
+}
+
+function dividendLab({fields,model,substitution,note,close,t,money,pct,tone,equation,units,rule,base,sales}){
   const controls=fields.map(([id,label,min,max,step,v])=>
     `<label for="${id}">${label} <output id="${id}Value" for="${id}"></output></label>
     <input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${v}">`).join('');
@@ -112,6 +132,7 @@ function dividendLab({fields,model,substitution,note,close,t,money,pct,tone,equa
       const r=s.price/close-1,total=(s.price+dps)/close-1;
       panel.querySelector('.substitution').textContent=substitution(s);
       panel.querySelector('.result').innerHTML=
+        (rule==='nvTarget'?metric(t('FY2029 核心 EPS','FY2029 core EPS'),money(s.eps))+metric(t('净利润','Net income'),sales(s.net)):'')+
         (s.cy==null?'':metric(t('FY2028 每股盈利','FY2028 EPS'),money(s.eps))+metric(t('2028 自然年每股盈利','CY2028 EPS'),money(s.cy)))+
         (s.adr==null?'':metric(t('每份 ADR 盈利','EPS per ADR'),money(s.adr))+metric(t('四次股息合计','Gross dividends'),money(dps)))+
         metric(t('模拟目标价','Model price'),money(s.price))+

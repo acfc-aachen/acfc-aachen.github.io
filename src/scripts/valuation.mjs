@@ -1,4 +1,4 @@
-import { appleLab, koLab, mcdLab, msftLab, tsmLab } from './mcd-lab.mjs';
+import { nvLab, appleLab, koLab, mcdLab, msftLab, tsmLab } from './mcd-lab.mjs';
 import { research } from '../data/equity-research.mjs';
 import { coverage, calculate, valuationBand, formulaRules } from '../data/valuation.mjs';
 
@@ -107,7 +107,21 @@ function equation(key, values, note='') {
     <div class="substitution">${inline(values)}</div>
   </div>`;
 }
+// Report notation uses {numerator|denominator}, [subscript] and ^(superscript).
+// Escape the source before adding markup. Resolve nested fractions inside out.
+function displayMath(expr) {
+  let html=inline(expr).replace(/\[([^\]]+)\]/g,'<sub>$1</sub>').replace(/\^\(([^)]+)\)/g,'<sup>$1</sup>');
+  const fraction=/\{([^{}|]+)\|([^{}|]+)\}/g;
+  while (html.includes('{')) {
+    const next=html.replace(fraction,'<span class="fraction"><span>$1</span><span>$2</span></span>');
+    if(next===html) break;
+    html=next;
+  }
+  return '<div class="symbols">'+html+'</div>';
+}
 function block(b) {
+  if (b.math) return '<div class="formula math-lines">'+b.math.map(displayMath).join('')+'</div>';
+  if (b.ordered) return '<ol>'+b.ordered.map(item=>'<li>'+inline(item)+'</li>').join('')+'</ol>';
   if (typeof b === 'string') return '<p>'+inline(b)+'</p>';
   if (b.table) return table(b.table.map(row=>row.map(inline)));
   if (b.list) return '<ul>'+b.list.map(item=>'<li>'+inline(item)+'</li>').join('')+'</ul>';
@@ -117,7 +131,7 @@ function block(b) {
   return equation(b.rule,b.formula,b.note||note[b.rule]);
 }
 function chapter(s,i){
-  return `<section class="chapter"><h3><span>${String(i+1).padStart(2,'0')}</span>${s.title}</h3>
+  return `<section class="chapter"><h3><span>${s.prefix||String(i+1).padStart(2,'0')}</span>${s.title}</h3>
   ${s.body.map(block).join("")}${table(s.table)}${paragraphs(s.after)}
   <div class="sources">${s.refs.map(k=>source(...reports.references[k])).join('')}</div></section>`;
 }
@@ -131,15 +145,15 @@ function render(){
       <div class="sources">${ready.map(r=>`<a href="#${r.symbol}">${r.name} →</a>`).join('')}</div></div>`;
     return;
   }
-  const apple=m.method==='apple';
+  const nv=m.method==='nvda', apple=m.method==='apple';
   const ko=m.method==='normalizedEPS';
   const mcd=m.method==='franchise', pe=m.method==='pe', amazon=c.symbol==='AMZN';
-  const tsm=m.method==='adr', msft=c.symbol==='MSFT', lab=apple?appleLab:ko?koLab:tsm?tsmLab:msft?msftLab:mcd?mcdLab:null;
+  const tsm=m.method==='adr', msft=c.symbol==='MSFT', lab=nv?nvLab:apple?appleLab:ko?koLab:tsm?tsmLab:msft?msftLab:mcd?mcdLab:null;
   const modelUnits=ko||apple?t('美元 / 股','USD per share'):tsm?t('金额用亿新台币，股数用亿股','TWD 100M and shares in 100M'):units;
   const formatSales=tsm?x=>t(x.toFixed(2)+' 万亿新台币','NT$'+x.toFixed(2)+'T'):sales;
   const dividendLab=lab?lab(c,{t,money,pct,tone,sales,equation,units:modelUnits}):null;
   const segment=amazon?m.cases[1]:null;
-  const unit=pe||ko||apple?t('远期市盈率','Forward P/E'):rocket?'EV / Revenue':'P/S';
+  const unit=pe||ko||apple||nv?t('远期市盈率','Forward P/E'):rocket?'EV / Revenue':'P/S';
   const cases=[
     [t('悲观','Bear'),c.low,m.low[1]],
     [t('基准','Base'),c.base,m.base],
@@ -150,15 +164,15 @@ function render(){
   const breakeven=c.requiredMultiple(c.close);
   const needSales=c.requiredRevenue(c.close*1.15);
   const reverse=[
-    ko?t(['股价回报','对应股价','所需 PE','23 倍时所需营收'],['Price return','Exit price','Required P/E','Sales at 23×']):tsm?t(['股价回报','对应股价','台股 PE','基准 PE 下所需营收'],['Price return','Exit price','TW P/E','Sales at base P/E']):mcd?t(['股价回报','对应股价','所需 PE','基准 PE 下所需系统销售额'],['Price return','Exit price','P/E','System sales at base P/E']):t(['持有期回报','对应股价','所需倍数','基准倍数下所需营收'],['Return','Price','Multiple','Sales at base multiple']),
+    nv?t(['股价回报','对应股价','所需 PE','13 倍时所需 FY2029 营收'],['Price return','Exit price','Required P/E','FY2029 sales at 13×']):ko?t(['股价回报','对应股价','所需 PE','23 倍时所需营收'],['Price return','Exit price','Required P/E','Sales at 23×']):tsm?t(['股价回报','对应股价','台股 PE','基准 PE 下所需营收'],['Price return','Exit price','TW P/E','Sales at base P/E']):mcd?t(['股价回报','对应股价','所需 PE','基准 PE 下所需系统销售额'],['Price return','Exit price','P/E','System sales at base P/E']):t(['持有期回报','对应股价','所需倍数','基准倍数下所需营收'],['Return','Price','Multiple','Sales at base multiple']),
     ...[0,0.15,0.30].map(r=>[pct(r),money(c.close*(1+r)),c.requiredMultiple(c.close*(1+r)).toFixed(1)+'×',formatSales(c.requiredRevenue(c.close*(1+r)))])
   ];
-  const rule = apple ? 'appleTarget' : ko ? 'koPrice' : tsm ? 'tsPrice' : msft ? 'msftPrice' : mcd ? 'mcdPrice' : amazon ? 'amznPrice' : pe ? 'peTarget' : rocket ? 'parts' : 'equity';
+  const rule = nv ? 'nvTarget' : apple ? 'appleTarget' : ko ? 'koPrice' : tsm ? 'tsPrice' : msft ? 'msftPrice' : mcd ? 'mcdPrice' : amazon ? 'amznPrice' : pe ? 'peTarget' : rocket ? 'parts' : 'equity';
   const initialSales=amazon?segment.aws:m.sales28;
   const amount = n => String(+(n * (en ? 1 : 10)).toFixed(4));
   function substitution(revenue, multiple, margin=m.margin, parts=segment, value=m.investments) {
     if (tsm) return dividendLab.substitution(c.scenarios[1]);
-    if (msft||ko||apple) return dividendLab.substitution();
+    if (msft||ko||apple||nv) return dividendLab.substitution();
     if (mcd) return dividendLab.substitution(m.scenarios[1]);
     if (amazon) {
       const rate=x=>+(x*100).toFixed(2)+'%';
@@ -171,14 +185,18 @@ function render(){
     return 'P₂₀₂₇ = '+numerator+' ÷ '+amount(m.shares27)+' ≈ '+money(c.price(revenue,multiple));
   }
   q('#research').innerHTML=`
-    <div class="paper">
+    <div class="paper${nv?' nv-report':''}">
       ${headline(c)}
       ${en&&report.lead?'<p class="lead">'+report.lead+'</p>':''}
+      ${report.intro?.map(block).join('')||''}
       ${report.sections.map(chapter).join('')}
       <details class="reverse">
         <summary>${t('不同回报对应的收入与估值倍数','Sales and multiples required for each return')}</summary>
         <p>${t('假设持有到 2027 年底。下表从同一个收盘价出发，分别固定收入或固定倍数，看另一项需要达到多少。最后两列是两条独立路径。','Assume a sale at the end of 2027. The last two columns give alternative paths to each return, holding either forecast sales or the base multiple fixed.')}</p>
-        ${apple?`<div class="reverse-rules">
+        ${nv?`<div class="reverse-rules">
+          <div>${t("仅计股价回报，含息反推见第 24 节。所需 PE = 目标股价 ÷ FY2029 核心 EPS。","Price returns only. Section 24 includes dividends. Required P/E = target ÷ FY2029 core EPS.")}</div>
+          <div>${t("FY2029 所需营收（亿美元）= (目标股价 × 230 ÷ 13 ÷ 83% + 650) ÷ 69%","Required FY2029 revenue ($B) = (target × 23 ÷ 13 ÷ 83% + 65) ÷ 69%")}</div>
+        </div>`:apple?`<div class="reverse-rules">
           <div>${t('仅计股价回报，含息测算见第 29 节。目标股价 = 收盘价 ×（1 + 股价回报率）','Price only. See section 29 for gross dividends. Target = close × (1 + price return)')}</div>
           <div>${t('所需 PE = 目标股价 ÷ 自然年 EPS 10.32 美元。营收反推只调整硬件营收，固定服务营收、费用和利润率。','Required P/E = target ÷ $10.32 calendar EPS. The sales test varies hardware sales only, holding services, costs and margins fixed.')}</div>
           <div>${t('所需 FY2028 营收（亿美元）= 1,500 + (目标价 ÷ 30 ÷ 1.0098 × 142.5 ÷ 83% − 10 + 918 − 1,500 × 74%) ÷ 37.5%','Required FY2028 revenue ($B) = 150 + (target ÷ 30 ÷ 1.0098 × 14.25 ÷ 83% − 1 + 91.8 − 150 × 74%) ÷ 37.5%')}</div>
@@ -216,7 +234,7 @@ function render(){
           <div>${rocket?t('所需原有业务营收 = 原有业务所需企业价值 ÷ 基准倍数','Required legacy sales = required legacy EV ÷ base multiple'):t('所需营收 = 所需市值 ÷ 基准市销率','Required sales = required equity value ÷ base P/S')}</div>
         </div>`}
         ${table(reverse)}
-        <p>${t(`在预计${mcd?'系统销售额':'营收'}下，保本需要 ${breakeven.toFixed(1)} 倍，获得 15% 回报需要 ${c.hurdle.toFixed(1)} 倍。如果市场只给 ${m.base} 倍，要赚 15%，2028 年${mcd?'全系统销售额':rocket?'原有业务收入':'收入'}就要达到 ${formatSales(needSales)}，比预测${needSales<m.sales28?'低':'高'} ${Math.abs((needSales/m.sales28-1)*100).toFixed(1)}%。`,`At forecast sales, break-even requires ${breakeven.toFixed(1)}× and a 15% return requires ${c.hurdle.toFixed(1)}×. At ${m.base}×, a 15% return needs ${formatSales(needSales)} of 2028 ${mcd?'systemwide ':rocket?'legacy ':''}sales, ${Math.abs((needSales/m.sales28-1)*100).toFixed(1)}% ${needSales<m.sales28?'below':'above'} forecast.`)}</p>
+        <p>${t(`在预计${mcd?'系统销售额':'营收'}下，保本需要 ${breakeven.toFixed(1)} 倍，获得 15% 回报需要 ${c.hurdle.toFixed(1)} 倍。如果市场只给 ${m.base} 倍，要赚 15%，${nv?"FY2029 ":"2028 年"}${mcd?'全系统销售额':rocket?'原有业务收入':'收入'}就要达到 ${formatSales(needSales)}，比预测${needSales<m.sales28?'低':'高'} ${Math.abs((needSales/m.sales28-1)*100).toFixed(1)}%。`,`At forecast sales, break-even requires ${breakeven.toFixed(1)}× and a 15% return requires ${c.hurdle.toFixed(1)}×. At ${m.base}×, a 15% return needs ${formatSales(needSales)} of ${nv?'FY2029':'2028'} ${mcd?'systemwide ':rocket?'legacy ':''}sales, ${Math.abs((needSales/m.sales28-1)*100).toFixed(1)}% ${needSales<m.sales28?'below':'above'} forecast.`)}</p>
       </details>
       <section class="chapter finalcase">
         <small>${t('按 12 月 24 日收盘价','24 Dec closing price')} · ${money(c.close)}</small>
@@ -232,7 +250,7 @@ function render(){
           <div><small>${t('假设每股股息','Dividends per share')}</small><b>${money(m.dividend)}</b></div>
           <div><small>${t('15% 含息参考价','15% entry incl. dividends')}</small><b>${money(c.totalEntry)}</b></div>
         </div>
-        <div class="annotation">${apple?t('左栏和情景图只计股价回报。含息测算另计四次每股 0.27 美元股息，未扣税费，未作再投资。倍数不变情景使用换算至自然年的市场盈利预测。','The sidebar and chart show price returns. Total returns add four $0.27 payments before taxes and without reinvestment. The constant case uses calendarized market earnings.'):ko?t('左栏和情景图只计股价回报。含息测算假设全年每股分红 2.20 美元，未扣税费，未作再投资。倍数不变情景使用同一来源的市场 EPS 预测。','The sidebar and chart show price returns. Total returns assume $2.20 in gross dividends without reinvestment. The constant case uses consensus EPS for both years.'):tsm?t('左栏与情景图只计股价回报。含息测算按四次每股普通股 9 新台币、每份 ADR 对应 5 股、汇率 33 估算，未计税费。','Sidebar and chart show price returns. Gross dividends assume four NT$9 entitlements on five shares at 33 TWD per USD.'):msft?t('左栏和情景图只计股价回报。含息回报假设四次每股 $0.98 的现金股息，未扣税费，未作再投资。倍数不变情景使用自然年市场盈利预测，不单独加回 OpenAI。','The sidebar and chart use price returns. Total returns assume four $0.98 payments before tax, without reinvestment. Constant P/E uses calendar consensus EPS without a separate OpenAI adjustment.'):t('左栏和情景图只计股价回报。含息回报和参考价另计四次 $1.93 现金股息，未扣税费，未作再投资。','The sidebar and chart show price returns. Total returns and dividend-inclusive entries assume four $1.93 cash payments before tax, without reinvestment.')}</div>`:amazon?'<div class="annotation">'+t('基准以正常化 EPS $12.41 乘以 23 倍，再加每股投资价值 $33.28。倍数不变情景按市场 EPS $10.70 和 $14.54 计算，不额外计入持仓。','The base applies 23× to normalized EPS of $12.41 and adds $33.28 per share for investments. Constant P/E uses consensus EPS of $10.70 and $14.54 with no separate holdings adjustment.')+'</div>':pe?'<div class="annotation">'+t('倍数不变情景使用市场预计的 2027、2028 年 EPS，分别为 $14.92 和 $18.43。基准情景使用模型 EPS $16.236。','The constant multiple uses consensus EPS of $14.92 and $18.43. The base case uses modeled EPS of $16.236.')+'</div>':''}
+        <div class="annotation">${nv?t('倍数不变时，用收盘价除以模型 FY2028 核心 EPS，再乘 FY2029 核心 EPS。计算使用未取整值。含息回报假设四次每股 0.25 美元股息。','The flat multiple uses the close divided by modeled FY2028 core EPS, then applied to FY2029 core EPS. Calculations use unrounded inputs and assume four $0.25 dividends for total returns.'):apple?t('左栏和情景图只计股价回报。含息测算另计四次每股 0.27 美元股息，未扣税费，未作再投资。倍数不变情景使用换算至自然年的市场盈利预测。','The sidebar and chart show price returns. Total returns add four $0.27 payments before taxes and without reinvestment. The constant case uses calendarized market earnings.'):ko?t('左栏和情景图只计股价回报。含息测算假设全年每股分红 2.20 美元，未扣税费，未作再投资。倍数不变情景使用同一来源的市场 EPS 预测。','The sidebar and chart show price returns. Total returns assume $2.20 in gross dividends without reinvestment. The constant case uses consensus EPS for both years.'):tsm?t('左栏与情景图只计股价回报。含息测算按四次每股普通股 9 新台币、每份 ADR 对应 5 股、汇率 33 估算，未计税费。','Sidebar and chart show price returns. Gross dividends assume four NT$9 entitlements on five shares at 33 TWD per USD.'):msft?t('左栏和情景图只计股价回报。含息回报假设四次每股 $0.98 的现金股息，未扣税费，未作再投资。倍数不变情景使用自然年市场盈利预测，不单独加回 OpenAI。','The sidebar and chart use price returns. Total returns assume four $0.98 payments before tax, without reinvestment. Constant P/E uses calendar consensus EPS without a separate OpenAI adjustment.'):t('左栏和情景图只计股价回报。含息回报和参考价另计四次 $1.93 现金股息，未扣税费，未作再投资。','The sidebar and chart show price returns. Total returns and dividend-inclusive entries assume four $1.93 cash payments before tax, without reinvestment.')}</div>`:amazon?'<div class="annotation">'+t('基准以正常化 EPS $12.41 乘以 23 倍，再加每股投资价值 $33.28。倍数不变情景按市场 EPS $10.70 和 $14.54 计算，不额外计入持仓。','The base applies 23× to normalized EPS of $12.41 and adds $33.28 per share for investments. Constant P/E uses consensus EPS of $10.70 and $14.54 with no separate holdings adjustment.')+'</div>':pe?'<div class="annotation">'+t('倍数不变情景使用市场预计的 2027、2028 年 EPS，分别为 $14.92 和 $18.43。基准情景使用模型 EPS $16.236。','The constant multiple uses consensus EPS of $14.92 and $18.43. The base case uses modeled EPS of $16.236.')+'</div>':''}
         <div class="annotation">${t('不含息参考价为基准目标价 ÷ 1.15。左栏按收盘价 ÷ 基准目标价 − 1 判断相对高低，基准回报则为基准目标价 ÷ 收盘价 − 1。价格带只取悲观、基准、乐观三种情景，未折现。非常乐观和倍数不变单独测算。','The price-only entry is the base target divided by 1.15. The sidebar compares close to base, while return compares base to close. The band uses undiscounted bear, base and bull targets. The constant multiple is a separate test.')}</div>
       </section>
     </div>

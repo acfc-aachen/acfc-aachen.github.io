@@ -245,3 +245,25 @@ test('AAPL converts fiscal to calendar EPS before pricing and keeps buybacks and
     assert.ok(!/NaN|undefined/.test(JSON.stringify(sections)));
   }
 });
+
+test('NVDA preserves the 30 sections and uses core EPS for both years and unrounded multiples',()=>{
+  const c=calculate(coverage.find(row=>row[0]==='NVDA'));
+  assert.deepEqual([c.low,c.base,c.high,c.flat,c.totalEntry].map(x=>x.toFixed(2)),['70.79','196.10','371.07','151.93','171.39']);
+  assert.equal(c.scenarios[1].eps.toFixed(4),'15.0843');
+  assert.equal(c.requiredRevenue(c.close*1.15-c.m.dividend).toFixed(1),'595.0');
+  assert.equal(c.requiredRevenue(c.close,10).toFixed(1),'663.8');
+  assert.equal(valuationBand(c).side,'bear');
+  for(const en of [false,true]) {
+    const {sections,intro}=research(en).NVDA;
+    assert.equal(sections.length,30);
+    assert.ok(intro.length);
+    const blocks=sections.flatMap(s=>s.body);
+    for(const b of blocks) if(b.table) assert.ok(b.table.every(row=>row.length===b.table[0].length));
+    if(!en) {
+      assert.equal(blocks.filter(b=>b.table).length,35);
+      assert.equal(blocks.flatMap(b=>b.math||[]).length,67);
+      assert.equal(intro.length,3);
+      assert.match(sections.at(-1).body.at(-1),/240至270美元/);
+    }
+  }
+});
