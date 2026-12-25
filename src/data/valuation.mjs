@@ -1,3 +1,4 @@
+import { intelModel, calculateIntel } from './intel-model.mjs';
 import { teslaModel, calculateTesla } from './tesla-model.mjs';
 import { nvModel, calculateNv } from './nvidia-model.mjs';
 import { appleModel, calculateApple, appleRules } from './apple-model.mjs';
@@ -28,6 +29,7 @@ export const models = {
   KO:koModel,
   AAPL:appleModel,
   NVDA:nvModel,
+  INTC:intelModel,
   TSLA:teslaModel,
   MCD:mcdModel,
   AMZN: amazonModel(coverage.find(([ticker])=>ticker==='ANT')[2]),
@@ -56,6 +58,7 @@ export const models = {
 };
 export function calculate([symbol,name,close]) {
   const m=models[symbol];
+  if (m===intelModel) return calculateIntel([symbol,name,close]);
   if (m===teslaModel) return calculateTesla([symbol,name,close]);
   if (m===nvModel) return calculateNv([symbol,name,close]);
   if (m===appleModel) return calculateApple([symbol,name,close]);
@@ -99,6 +102,7 @@ export function valuationBand({low, base, high, close}) {
 export function formulaRules(en) {
   const t = (zh, english) => en ? english : zh;
   return {
+    intelTarget:['P[2027] = (EBIT[2028] × (1 − T) − NCI) ÷ N × PE',t('按 2028 年营业利润计算税后利润，扣除少数股东利润，除以稀释股数，再乘以市盈率。净融资损益假设为零。','Apply tax to 2028 operating profit, deduct noncontrolling interests and divide by diluted shares. Multiply EPS by the assumed P/E. Net financing income is zero.')],
     teslaTarget:['P[2027] = (V[Auto] + V[Energy] + V[Services] + V[FSD] + V[Robotaxi] + V[Optimus] + NC) ÷ N',t('先汇总各项业务价值和净金融资产，再除以稀释股数。Robotaxi 和 Optimus 均已折现至 2027 年底。','Sum the businesses and net financial assets, then divide by diluted shares. Both new businesses are discounted to December 2027.')],
     nvTarget:['P[2027] = (R[FY2029] × GM − OPEX) × (1 − T) ÷ Shares × PE',t('按 FY2029 营收与毛利率计算毛利润，扣除营业费用和所得税后除以稀释股数，再乘远期市盈率。','Apply gross margin to FY2029 sales, deduct expenses and taxes, then multiply diluted EPS by forward P/E.')],
     ...appleRules(t),

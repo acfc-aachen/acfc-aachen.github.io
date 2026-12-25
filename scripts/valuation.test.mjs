@@ -1,3 +1,4 @@
+import {intelCase,intelRequired} from '../src/data/intel-model.mjs';
 import {teslaCase,requiredFleet,vehicleProfit,fleetSizes,annualProfits} from '../src/data/tesla-model.mjs';
 import { research } from '../src/data/equity-research.mjs';
 import test from 'node:test';
@@ -14,7 +15,8 @@ test('Coverage lists unique tickers with prices, and only modeled companies have
     if (!stock.m) assert.equal(stock.base, undefined);
     else {
       assert.ok(stock.low < stock.base && stock.base < stock.high);
-      const target=stock.m.method==='tesla'?teslaCase({fleet:stock.hurdle}).price:stock.price(stock.m.sales28,stock.hurdle);
+      const target=stock.m.method==='intel'?intelCase({multiple:stock.hurdle}).price:
+        stock.m.method==='tesla'?teslaCase({fleet:stock.hurdle}).price:stock.price(stock.m.sales28,stock.hurdle);
       assert.ok(Math.abs(target / stock.close - 1.15) < 1e-8);
       assert.ok(Math.abs(stock.base / stock.entry - 1.15) < 1e-8);
     }
@@ -300,4 +302,42 @@ test('Tesla report keeps all sections and the 30 sensitivity cells match the cal
       assert.equal(grid[i+1][j+1].replaceAll('*',''),'$'+Math.round(teslaCase({unit,fleet}).price));
     }));
   }
+});
+
+test('Intel reconciles operating income, shareholder earnings and the separate constant P/E case',()=>{
+  const c=calculate(coverage.find(row=>row[0]==='INTC'));
+  const two=x=>x.toFixed(2);
+  assert.deepEqual(c.scenarios.map(x=>two(x.revenue)),['71.00','82.00','94.50']);
+  assert.deepEqual(c.scenarios.map(x=>two(x.ebit)),['9.95','17.30','25.15']);
+  assert.deepEqual([c.low,c.base,c.high,c.flat,c.entry,c.base/1.11].map(two),['20.45','47.78','85.51','95.12','41.55','43.05']);
+  assert.equal(valuationBand(c).side,'bull');
+  assert.equal(two(intelCase({foundry:0}).price),'60.64');
+  for(const r of [0,.15,.3]){
+    const target=c.close*(1+r);
+    const x=intelRequired(target);
+    for(const k of ['dc','multiple','foundry'])assert.ok(Math.abs(intelCase({[k]:x[k]}).price-target)<1e-8);
+  }
+  assert.equal(two(intelRequired(c.close*1.15).foundry*10),'16.68');
+});
+
+test('Intel report preserves 37 sections, 42 tables and 108 lines of math',()=>{
+  const {sections}=research(false).INTC;
+  assert.equal(sections.length,37);
+  assert.equal(research(true).INTC.sections.length,37);
+  const blocks=sections.flatMap(s=>s.body);
+  const tables=blocks.filter(b=>b.table).map(b=>b.table);
+  assert.equal(tables.length,42);
+  assert.equal(blocks.flatMap(b=>b.math||[]).length,108);
+  for(const rows of tables)for(const row of rows)assert.equal(row.length,rows[0].length);
+  for(const [amount,price] of sections[26].body.find(x=>x.table).table.slice(1)){
+    const foundry=parseFloat(amount)/10;
+    assert.equal('$'+intelCase({foundry}).price.toFixed(2),price.replaceAll('*',''));
+  }
+  const [header,...grid]=sections[30].body.find(b=>b.table).table;
+  const number=s=>parseFloat(s.replace(/[$*]/g,''));
+  for(const [eps,...values] of grid)values.forEach((v,j)=>{
+    assert.ok(Math.abs(number(eps)*number(header[j+1])-number(v))<.051);
+  });
+  assert.equal(sections[31].title,'悲观、基准、乐观三种情景');
+  assert.equal(tables.at(-1)[6][1],'**$47.78**');
 });
