@@ -197,3 +197,25 @@ test('TSM applies the five-share conversion and premium once and separates local
     }
   }
 });
+
+test('KO separates normalized EPS, consensus multiples and dividends across both reports',async()=>{
+  const {koDCF}=await import('../src/data/ko-model.mjs');
+  const c=calculate(coverage.find(row=>row[0]==='KO'));
+  assert.deepEqual([c.low,c.base,c.high,c.flat,c.totalEntry].map(n=>n.toFixed(2)),['69.00','86.48','108.00','101.34','77.11']);
+  assert.equal(valuationBand(c).side,'bull');
+  assert.equal((valuationBand(c).position*100).toFixed(1),'64.3');
+  assert.equal((c.totalRet*100).toFixed(2),'-5.73');
+  assert.equal(c.requiredMultiple(c.close*1.15-c.m.dividend).toFixed(2),'28.19');
+  assert.ok(Math.abs(c.price(c.requiredRevenue(c.close),c.m.base)-c.close)<1e-8);
+  assert.equal(koDCF(.08,.035).toFixed(2),'82.99');
+  assert.throws(()=>koDCF(.035,.035),RangeError);
+  for(const en of [false,true]){
+    const {sections}=research(en).KO;
+    assert.equal(sections.length,27);
+    for(const block of sections.flatMap(s=>s.body)){
+      if(block.table) assert.ok(block.table.every(row=>row.length===block.table[0].length&&row.every(v=>typeof v==='string')));
+      if(block.formula) assert.ok(formulaRules(en)[block.rule]);
+    }
+    assert.ok(!JSON.stringify(sections).includes('NaN'));
+  }
+});

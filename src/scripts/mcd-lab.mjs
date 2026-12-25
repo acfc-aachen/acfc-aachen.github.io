@@ -56,6 +56,20 @@ export function tsmLab(c,{t,money,pct,tone,equation,units}){
   return dividendLab({fields,model,substitution:tsmSubstitution,note,close,t,money,pct,tone,equation,units,rule:'tsPrice',base});
 }
 
+export function koLab(c,{t,money,pct,tone,equation,units}){
+  const {m,close}=c;
+  const fields=[
+    ['eps',t('2028 正常化每股收益','2028 normalized EPS'),2.5,5,.01,m.eps28,money],
+    ['mult',t('远期市盈率','Forward P/E'),14,35,.5,m.base,x=>x+'×'],
+    ['dividend',t('全年每股股息','Annual dividends per share'),0,4,.01,m.dividend,money]
+  ];
+  const model=([eps,pe])=>({eps,pe,price:eps*pe});
+  const base=model(fields.map(f=>f[5]));
+  const substitution=(s=base)=>'P₂₀₂₇ = '+money(s.eps)+' × '+s.pe+' = '+money(s.price);
+  const note=t('股息只影响含息回报和含息参考价。滑动调整可在固定盈利时单独检验市盈率变化，左栏仍显示原始研报的情景。','Change the multiple while holding EPS fixed. Dividends affect only total return and the dividend-inclusive entry. The sidebar retains the published scenarios.');
+  return dividendLab({fields,model,substitution,note,close,t,money,pct,tone,equation,units,rule:'koPrice',base});
+}
+
 function dividendLab({fields,model,substitution,note,close,t,money,pct,tone,equation,units,rule,base}){
   const controls=fields.map(([id,label,min,max,step,v])=>
     `<label for="${id}">${label} <output id="${id}Value" for="${id}"></output></label>

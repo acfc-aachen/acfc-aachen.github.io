@@ -1,3 +1,4 @@
+import { koModel, calculateKo, koRules } from './ko-model.mjs';
 import { tsmModel, calculateTsm } from './tsm-model.mjs';
 import { mcdModel, calculateMcd } from './mcd-model.mjs';
 import { amazonModel } from './amazon-model.mjs';
@@ -21,6 +22,7 @@ export const models = {
     consensusEPS27:(19.96+24.15)/2, consensusEPS28:(24.15+30.03)/2
   },
   TSM:tsmModel,
+  KO:koModel,
   MCD:mcdModel,
   AMZN: amazonModel(coverage.find(([ticker])=>ticker==='ANT')[2]),
   GOOGL: {
@@ -48,6 +50,7 @@ export const models = {
 };
 export function calculate([symbol,name,close]) {
   const m=models[symbol];
+  if (m===koModel) return calculateKo([symbol,name,close]);
   if (m===tsmModel) return calculateTsm([symbol,name,close]);
   if (m===mcdModel) return calculateMcd([symbol,name,close]);
   if (!m) return {symbol,name,close};
@@ -87,6 +90,7 @@ export function valuationBand({low, base, high, close}) {
 export function formulaRules(en) {
   const t = (zh, english) => en ? english : zh;
   return {
+    ...koRules(t),
     perSeat:['g[ARPU] = (1 + g[revenue]) ÷ (1 + g[seats]) − 1',t('收入增速与席位增速结合，粗估平均每席收入变化。','Estimate growth in revenue per seat from sales and seat growth.')],
     seatRevenue:['R = N[paid] × ΔARPU[month] × 12',t('付费席位乘以每月增量收入，再换算为全年。','Multiply paid seats by monthly incremental sales per seat and annualize.')],
     msftImpact:['ΔP = ΔEBIT × (1 − t) ÷ N × PE',t('把营业利润变动扣税后分摊到每股，再乘以市盈率。','Tax the change in operating profit, divide by diluted shares and apply the P/E.')],

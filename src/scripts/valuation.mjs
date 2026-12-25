@@ -1,4 +1,4 @@
-import { mcdLab, msftLab, tsmLab } from './mcd-lab.mjs';
+import { koLab, mcdLab, msftLab, tsmLab } from './mcd-lab.mjs';
 import { research } from '../data/equity-research.mjs';
 import { coverage, calculate, valuationBand, formulaRules } from '../data/valuation.mjs';
 
@@ -131,13 +131,14 @@ function render(){
       <div class="sources">${ready.map(r=>`<a href="#${r.symbol}">${r.name} →</a>`).join('')}</div></div>`;
     return;
   }
+  const ko=m.method==='normalizedEPS';
   const mcd=m.method==='franchise', pe=m.method==='pe', amazon=c.symbol==='AMZN';
-  const tsm=m.method==='adr', msft=c.symbol==='MSFT', lab=tsm?tsmLab:msft?msftLab:mcd?mcdLab:null;
-  const modelUnits=tsm?t('金额用亿新台币，股数用亿股','TWD 100M and shares in 100M'):units;
+  const tsm=m.method==='adr', msft=c.symbol==='MSFT', lab=ko?koLab:tsm?tsmLab:msft?msftLab:mcd?mcdLab:null;
+  const modelUnits=ko?t('美元 / 股','USD per share'):tsm?t('金额用亿新台币，股数用亿股','TWD 100M and shares in 100M'):units;
   const formatSales=tsm?x=>t(x.toFixed(2)+' 万亿新台币','NT$'+x.toFixed(2)+'T'):sales;
   const dividendLab=lab?lab(c,{t,money,pct,tone,sales,equation,units:modelUnits}):null;
   const segment=amazon?m.cases[1]:null;
-  const unit=pe?t('远期市盈率','Forward P/E'):rocket?'EV / Revenue':'P/S';
+  const unit=pe||ko?t('远期市盈率','Forward P/E'):rocket?'EV / Revenue':'P/S';
   const cases=[
     [t('悲观','Bear'),c.low,m.low[1]],
     [t('基准','Base'),c.base,m.base],
@@ -148,15 +149,15 @@ function render(){
   const breakeven=c.requiredMultiple(c.close);
   const needSales=c.requiredRevenue(c.close*1.15);
   const reverse=[
-    tsm?t(['股价回报','对应股价','台股 PE','基准 PE 下所需营收'],['Price return','Exit price','TW P/E','Sales at base P/E']):mcd?t(['股价回报','对应股价','所需 PE','基准 PE 下所需系统销售额'],['Price return','Exit price','P/E','System sales at base P/E']):t(['持有期回报','对应股价','所需倍数','基准倍数下所需营收'],['Return','Price','Multiple','Sales at base multiple']),
+    ko?t(['股价回报','对应股价','所需 PE','23 倍时所需营收'],['Price return','Exit price','Required P/E','Sales at 23×']):tsm?t(['股价回报','对应股价','台股 PE','基准 PE 下所需营收'],['Price return','Exit price','TW P/E','Sales at base P/E']):mcd?t(['股价回报','对应股价','所需 PE','基准 PE 下所需系统销售额'],['Price return','Exit price','P/E','System sales at base P/E']):t(['持有期回报','对应股价','所需倍数','基准倍数下所需营收'],['Return','Price','Multiple','Sales at base multiple']),
     ...[0,0.15,0.30].map(r=>[pct(r),money(c.close*(1+r)),c.requiredMultiple(c.close*(1+r)).toFixed(1)+'×',formatSales(c.requiredRevenue(c.close*(1+r)))])
   ];
-  const rule = tsm ? 'tsPrice' : msft ? 'msftPrice' : mcd ? 'mcdPrice' : amazon ? 'amznPrice' : pe ? 'peTarget' : rocket ? 'parts' : 'equity';
+  const rule = ko ? 'koPrice' : tsm ? 'tsPrice' : msft ? 'msftPrice' : mcd ? 'mcdPrice' : amazon ? 'amznPrice' : pe ? 'peTarget' : rocket ? 'parts' : 'equity';
   const initialSales=amazon?segment.aws:m.sales28;
   const amount = n => String(+(n * (en ? 1 : 10)).toFixed(4));
   function substitution(revenue, multiple, margin=m.margin, parts=segment, value=m.investments) {
     if (tsm) return dividendLab.substitution(c.scenarios[1]);
-    if (msft) return dividendLab.substitution();
+    if (msft||ko) return dividendLab.substitution();
     if (mcd) return dividendLab.substitution(m.scenarios[1]);
     if (amazon) {
       const rate=x=>+(x*100).toFixed(2)+'%';
@@ -176,7 +177,11 @@ function render(){
       <details class="reverse">
         <summary>${t('不同回报对应的收入与估值倍数','Sales and multiples required for each return')}</summary>
         <p>${t('假设持有到 2027 年底。下表从同一个收盘价出发，分别固定收入或固定倍数，看另一项需要达到多少。最后两列是两条独立路径。','Assume a sale at the end of 2027. The last two columns give alternative paths to each return, holding either forecast sales or the base multiple fixed.')}</p>
-        ${tsm?`<div class="reverse-rules">
+        ${ko?`<div class="reverse-rules">
+          <div>${t('仅计算股价回报，含息反推见第 23 节。目标股价 = 收盘价 ×（1 + 股价回报率）','Price only. See section 23 for dividends. Target = close × (1 + price return)')}</div>
+          <div>${t('所需远期 PE = 目标股价 ÷ 基准每股盈利 3.76 美元','Required forward P/E = target ÷ $3.76')}</div>
+          <div>${t('仅在净利率和股数不变时，所需营收（亿美元）= 511.11 × 目标股价 ÷ 86.48。','At fixed net margin and shares, required sales ($B) = 51.111 × target ÷ 86.48.')}</div>
+        </div>`:tsm?`<div class="reverse-rules">
           <div>${t('下表只算股价回报。含息推算见第 24 节。','Price returns only. Section 24 includes dividends.')}</div>
           <div>${t('所需台股 PE = 目标价 ÷（基准 ADR 每股盈利 × 1.05）','Required TW P/E = target ÷ (base ADR EPS × 1.05)')}</div>
           <div>${t('所需营收（亿新台币）= ［目标价 × 33 × 259.4 ÷（5 × 16 × 1.05 × 83%）− 1,500］÷ 56%','Sales (TWD 100M) = (target × 33 × 259.4 ÷ (5 × 16 × 1.05 × 83%) − 1,500) ÷ 56%')}</div>
@@ -222,7 +227,7 @@ function render(){
           <div><small>${t('假设每股股息','Dividends per share')}</small><b>${money(m.dividend)}</b></div>
           <div><small>${t('15% 含息参考价','15% entry incl. dividends')}</small><b>${money(c.totalEntry)}</b></div>
         </div>
-        <div class="annotation">${tsm?t('左栏与情景图只计股价回报。含息测算按四次每股普通股 9 新台币、每份 ADR 对应 5 股、汇率 33 估算，未计税费。','Sidebar and chart show price returns. Gross dividends assume four NT$9 entitlements on five shares at 33 TWD per USD.'):msft?t('左栏和情景图只计股价回报。含息回报假设四次每股 $0.98 的现金股息，未扣税费，未作再投资。倍数不变情景使用自然年市场盈利预测，不单独加回 OpenAI。','The sidebar and chart use price returns. Total returns assume four $0.98 payments before tax, without reinvestment. Constant P/E uses calendar consensus EPS without a separate OpenAI adjustment.'):t('左栏和情景图只计股价回报。含息回报和参考价另计四次 $1.93 现金股息，未扣税费，未作再投资。','The sidebar and chart show price returns. Total returns and dividend-inclusive entries assume four $1.93 cash payments before tax, without reinvestment.')}</div>`:amazon?'<div class="annotation">'+t('基准以正常化 EPS $12.41 乘以 23 倍，再加每股投资价值 $33.28。倍数不变情景按市场 EPS $10.70 和 $14.54 计算，不额外计入持仓。','The base applies 23× to normalized EPS of $12.41 and adds $33.28 per share for investments. Constant P/E uses consensus EPS of $10.70 and $14.54 with no separate holdings adjustment.')+'</div>':pe?'<div class="annotation">'+t('倍数不变情景使用市场预计的 2027、2028 年 EPS，分别为 $14.92 和 $18.43。基准情景使用模型 EPS $16.236。','The constant multiple uses consensus EPS of $14.92 and $18.43. The base case uses modeled EPS of $16.236.')+'</div>':''}
+        <div class="annotation">${ko?t('左栏和情景图只计股价回报。含息测算假设全年每股分红 2.20 美元，未扣税费，未作再投资。倍数不变情景使用同一来源的市场 EPS 预测。','The sidebar and chart show price returns. Total returns assume $2.20 in gross dividends without reinvestment. The constant case uses consensus EPS for both years.'):tsm?t('左栏与情景图只计股价回报。含息测算按四次每股普通股 9 新台币、每份 ADR 对应 5 股、汇率 33 估算，未计税费。','Sidebar and chart show price returns. Gross dividends assume four NT$9 entitlements on five shares at 33 TWD per USD.'):msft?t('左栏和情景图只计股价回报。含息回报假设四次每股 $0.98 的现金股息，未扣税费，未作再投资。倍数不变情景使用自然年市场盈利预测，不单独加回 OpenAI。','The sidebar and chart use price returns. Total returns assume four $0.98 payments before tax, without reinvestment. Constant P/E uses calendar consensus EPS without a separate OpenAI adjustment.'):t('左栏和情景图只计股价回报。含息回报和参考价另计四次 $1.93 现金股息，未扣税费，未作再投资。','The sidebar and chart show price returns. Total returns and dividend-inclusive entries assume four $1.93 cash payments before tax, without reinvestment.')}</div>`:amazon?'<div class="annotation">'+t('基准以正常化 EPS $12.41 乘以 23 倍，再加每股投资价值 $33.28。倍数不变情景按市场 EPS $10.70 和 $14.54 计算，不额外计入持仓。','The base applies 23× to normalized EPS of $12.41 and adds $33.28 per share for investments. Constant P/E uses consensus EPS of $10.70 and $14.54 with no separate holdings adjustment.')+'</div>':pe?'<div class="annotation">'+t('倍数不变情景使用市场预计的 2027、2028 年 EPS，分别为 $14.92 和 $18.43。基准情景使用模型 EPS $16.236。','The constant multiple uses consensus EPS of $14.92 and $18.43. The base case uses modeled EPS of $16.236.')+'</div>':''}
         <div class="annotation">${t('不含息参考价为基准目标价 ÷ 1.15。左栏按收盘价 ÷ 基准目标价 − 1 判断相对高低，基准回报则为基准目标价 ÷ 收盘价 − 1。价格带只取悲观、基准、乐观三种情景，未折现。非常乐观和倍数不变单独测算。','The price-only entry is the base target divided by 1.15. The sidebar compares close to base, while return compares base to close. The band uses undiscounted bear, base and bull targets. The constant multiple is a separate test.')}</div>
       </section>
     </div>
@@ -234,7 +239,7 @@ function render(){
           const r=price/c.close-1,w=Math.abs(r)*50/limit;
           return `<div class="chart"><span>${label}<small>${+mult.toFixed(2)}×</small></span><div class="track ${tone(r)}" aria-hidden="true"><i style="left:${r<0?50-w:50}%;width:${w}%"></i></div><b>${money(price)}</b><b class="${tone(r)}">${pct(r)}</b></div>`;
         }).join('')}
-        ${tsm?'<p>'+t('图中倍数均为台股远期 PE。悲观、基准、乐观的 ADR 溢价分别为 0%、5%、8%。倍数不变时沿用收盘汇率、溢价和市场盈利预测。','Multiples refer to Taiwan shares. ADR premiums are 0%, 5% and 8%. The constant case retains closing FX and premium using consensus EPS.')+'</p>':msft?'<p>'+t('悲观、基准、乐观情景的营业利润率依次为 41%、45%、48%。计入的 OpenAI 股权价值分别为 500、1,500、2,400 亿美元。','Bear, base and bull margins are 41%, 45% and 48%. The OpenAI stake contributes $50B, $150B and $240B respectively.')+'</p>':amazon?'<p>'+t('三种情景的 AWS 利润率分别为 31%、36%、39%，非 AWS 为 6%、8%、9%。每股投资价值分别为 $16.64、$33.28、$43.26。','AWS margins are 31%, 36% and 39%. Non-AWS margins are 6%, 8% and 9%. Investments contribute $16.64, $33.28 and $43.26 per share.')+'</p>':pe?'<p>'+t('悲观、基准、乐观情景的营业利润率分别为 29%、33%、36%。倍数不变情景按市场盈利预期计算。','Operating margins are 29%, 33% and 36% in the bear, base and bull cases. Constant P/E uses consensus EPS.')+'</p>':''}
+        ${ko?'<p>'+t('三种情景的 2028 年正常化 EPS 依次为 $3.45、$3.76、$4.00。倍数不变情景使用市场预期 $3.509 和 $3.780。','Normalized 2028 EPS is $3.45, $3.76 and $4.00. The constant multiple case uses consensus EPS of $3.509 and $3.780.')+'</p>':tsm?'<p>'+t('图中倍数均为台股远期 PE。悲观、基准、乐观的 ADR 溢价分别为 0%、5%、8%。倍数不变时沿用收盘汇率、溢价和市场盈利预测。','Multiples refer to Taiwan shares. ADR premiums are 0%, 5% and 8%. The constant case retains closing FX and premium using consensus EPS.')+'</p>':msft?'<p>'+t('悲观、基准、乐观情景的营业利润率依次为 41%、45%、48%。计入的 OpenAI 股权价值分别为 500、1,500、2,400 亿美元。','Bear, base and bull margins are 41%, 45% and 48%. The OpenAI stake contributes $50B, $150B and $240B respectively.')+'</p>':amazon?'<p>'+t('三种情景的 AWS 利润率分别为 31%、36%、39%，非 AWS 为 6%、8%、9%。每股投资价值分别为 $16.64、$33.28、$43.26。','AWS margins are 31%, 36% and 39%. Non-AWS margins are 6%, 8% and 9%. Investments contribute $16.64, $33.28 and $43.26 per share.')+'</p>':pe?'<p>'+t('悲观、基准、乐观情景的营业利润率分别为 29%、33%、36%。倍数不变情景按市场盈利预期计算。','Operating margins are 29%, 33% and 36% in the bear, base and bull cases. Constant P/E uses consensus EPS.')+'</p>':''}
         <p>${mcd?t('中线为零回报。悲观与乐观情景的全系统销售额分别为 ','The centre line is zero return. Bear and bull systemwide sales are '):t('中线为零回报。悲观与乐观情景的营收假设分别为 ','The centre line is zero return. Bear and bull sales are ')}${formatSales(m.low[0])} / ${formatSales(m.high[0])}${rocket?t('（原有业务）',' (legacy business)'):''}${t('。','.')}</p>
       </section>
       <section class="panel lab">
