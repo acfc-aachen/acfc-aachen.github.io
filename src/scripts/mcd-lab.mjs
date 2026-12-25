@@ -1,3 +1,4 @@
+import {appleCase} from '../data/apple-model.mjs';
 import {tsmCase,tsmSubstitution} from '../data/tsm-model.mjs';
 import {restaurantEconomics} from '../data/mcd-model.mjs';
 
@@ -70,6 +71,27 @@ export function koLab(c,{t,money,pct,tone,equation,units}){
   return dividendLab({fields,model,substitution,note,close,t,money,pct,tone,equation,units,rule:'koPrice',base});
 }
 
+export function appleLab(c,{t,money,pct,tone,sales,equation,units}){
+  const {m,close}=c,base=c.scenarios[1];
+  const rate=x=>x+'%';
+  const fields=[
+    ['rev',t('FY2028 硬件营收','FY2028 hardware sales'),310,510,1,base.hardware,sales],
+    ['margin',t('硬件毛利率','Hardware gross margin'),28,52,.1,base.hm*100,rate],
+    ['serviceRev',t('FY2028 服务营收','FY2028 services sales'),100,210,1,base.services,sales],
+    ['serviceMargin',t('服务毛利率','Services gross margin'),60,85,.1,base.sm*100,rate],
+    ['opex',t('研发、销售及管理费用','Operating expenses'),70,120,.1,base.opex,sales],
+    ['shares',t('稀释股数','Diluted shares'),13,15,.01,base.shares,x=>t((x*10).toFixed(1)+' 亿股',x.toFixed(2)+'B')],
+    ['growth',t('FY2029 每股盈利增长','FY2029 EPS growth'),-10,25,.5,base.growth*100,rate],
+    ['mult',t('远期市盈率','Forward P/E'),18,45,.5,base.pe,x=>x+'×'],
+    ['dividend',t('持有期每股股息','Dividends per share'),0,3,.01,m.dividend,money]
+  ];
+  const model=([hardware,hm,services,sm,opex,shares,growth,pe])=>
+    appleCase({hardware,hm:hm/100,services,sm:sm/100,opex,shares,growth:growth/100,pe});
+  const substitution=(s=base)=>'P₂₀₂₇ = '+money(s.cy)+' × '+s.pe+' = '+money(s.price);
+  const note=t('以 17% 税率和 10 亿美元营业外净收益计算。FY2028 和 FY2029 第一财季盈利权重分别为 32.5% 和 31%。股息只影响含息结果，模拟不更改左栏的基准值。','Tax is 17% and other income is $1B. December quarters account for 32.5% of FY2028 and 31% of FY2029 earnings. Dividends affect total returns only. The sidebar stays fixed.');
+  return dividendLab({fields,model,substitution,note,close,t,money,pct,tone,equation,units,rule:'appleTarget',base});
+}
+
 function dividendLab({fields,model,substitution,note,close,t,money,pct,tone,equation,units,rule,base}){
   const controls=fields.map(([id,label,min,max,step,v])=>
     `<label for="${id}">${label} <output id="${id}Value" for="${id}"></output></label>
@@ -90,6 +112,7 @@ function dividendLab({fields,model,substitution,note,close,t,money,pct,tone,equa
       const r=s.price/close-1,total=(s.price+dps)/close-1;
       panel.querySelector('.substitution').textContent=substitution(s);
       panel.querySelector('.result').innerHTML=
+        (s.cy==null?'':metric(t('FY2028 每股盈利','FY2028 EPS'),money(s.eps))+metric(t('2028 自然年每股盈利','CY2028 EPS'),money(s.cy)))+
         (s.adr==null?'':metric(t('每份 ADR 盈利','EPS per ADR'),money(s.adr))+metric(t('四次股息合计','Gross dividends'),money(dps)))+
         metric(t('模拟目标价','Model price'),money(s.price))+
         metric(t('股价回报','Price return'),pct(r),tone(r))+

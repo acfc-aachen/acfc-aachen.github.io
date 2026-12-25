@@ -219,3 +219,29 @@ test('KO separates normalized EPS, consensus multiples and dividends across both
     assert.ok(!JSON.stringify(sections).includes('NaN'));
   }
 });
+
+test('AAPL converts fiscal to calendar EPS before pricing and keeps buybacks and dividends distinct',async()=>{
+  const {appleCase,appleCases,appleDCF,impliedAppleGrowth,appleFiscal,appleFY27}=await import('../src/data/apple-model.mjs');
+  const c=calculate(coverage.find(row=>row[0]==='AAPL'));
+  const b=c.scenarios[1];
+  assert.deepEqual([c.low,c.base,c.high,c.flat,c.totalEntry].map(n=>n.toFixed(2)),['224.00','309.60','418.25','375.91','270.16']);
+  assert.deepEqual([appleFiscal(appleFY27).eps,b.eps,b.next,b.cy].map(n=>n.toFixed(2)),['9.01','10.22','11.04','10.32']);
+  assert.equal(valuationBand(c).side,'bull');
+  assert.equal((valuationBand(c).position*100).toFixed(1),'62.6');
+  assert.equal((c.totalRet*100).toFixed(2),'-10.12');
+  assert.equal(c.requiredMultiple(c.close*1.15-c.m.dividend).toFixed(2),'38.41');
+  assert.ok(Math.abs(c.price(c.requiredRevenue(c.close),c.m.base)-c.close)<.16);
+  assert.equal(appleCase({...appleCases[1],hm:.385}).price.toFixed(2),'316.80');
+  assert.equal(appleDCF(.085,.1).toFixed(2),'298.29');
+  assert.equal((impliedAppleGrowth(c.close,.085)*100).toFixed(2),'12.13');
+  for(const en of [false,true]){
+    const {sections}=research(en).AAPL;
+    assert.equal(sections.length,33);
+    assert.equal(sections[31].body.find(b=>b.table).table.length,10);
+    for(const block of sections.flatMap(s=>s.body)){
+      if(block.table) assert.ok(block.table.every(row=>row.length===block.table[0].length&&row.every(v=>typeof v==='string')));
+      if(block.formula) assert.ok(formulaRules(en)[block.rule]);
+    }
+    assert.ok(!/NaN|undefined/.test(JSON.stringify(sections)));
+  }
+});
