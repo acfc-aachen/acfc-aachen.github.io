@@ -1,3 +1,4 @@
+import {teslaCase,requiredFleet,vehicleProfit,fleetSizes,annualProfits} from '../src/data/tesla-model.mjs';
 import { research } from '../src/data/equity-research.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +14,8 @@ test('Coverage lists unique tickers with prices, and only modeled companies have
     if (!stock.m) assert.equal(stock.base, undefined);
     else {
       assert.ok(stock.low < stock.base && stock.base < stock.high);
-      assert.ok(Math.abs(stock.price(stock.m.sales28, stock.hurdle) / stock.close - 1.15) < 1e-8);
+      const target=stock.m.method==='tesla'?teslaCase({fleet:stock.hurdle}).price:stock.price(stock.m.sales28,stock.hurdle);
+      assert.ok(Math.abs(target / stock.close - 1.15) < 1e-8);
       assert.ok(Math.abs(stock.base / stock.entry - 1.15) < 1e-8);
     }
   }
@@ -265,5 +267,37 @@ test('NVDA preserves the 30 sections and uses core EPS for both years and unroun
       assert.equal(intro.length,3);
       assert.match(sections.at(-1).body.at(-1),/240至270美元/);
     }
+  }
+});
+
+test('Tesla separates SOTP from constant P/E and discounts eight years of fleet growth',()=>{
+  const c=calculate(coverage.find(row=>row[0]==='TSLA'));
+  assert.deepEqual([c.low,c.base,c.high,c.flat,c.entry].map(x=>x.toFixed(2)),['24.32','171.58','523.23','567.00','149.20']);
+  const b=c.scenarios[1];
+  assert.deepEqual([b.core,b.pv,b.terminal,b.robotaxi,b.optimus].map(x=>(x*10).toFixed(2)),['2832.48','-96.56','3004.89','2908.33','436.14']);
+  assert.deepEqual(b.flows.map(x=>(10*x).toFixed(2)),['-34.51','-36.05','-39.12','-45.26','-44.02','-2.40','36.10','72.96']);
+  assert.equal(valuationBand(c).side,'bull');
+  assert.equal(Math.round(requiredFleet(c.close)*100),730);
+  assert.equal(Math.round(c.hurdle*100),871);
+  assert.equal(requiredFleet(c.close,{unit:0}),null);
+  for(const [paid,fare,result] of [[.7,1.3,14880],[.5,1.3,2400],[.4,1.3,-4800],[.7,1,4800]]){
+    assert.equal(Math.round(vehicleProfit(paid,fare)),result);
+  }
+});
+test('Tesla report keeps all sections and the 30 sensitivity cells match the calculator',()=>{
+  for(const en of [false,true]){
+    const {sections}=research(en).TSLA;
+    assert.equal(sections.length,40);
+    const blocks=sections.flatMap(s=>s.body);
+    for(const b of blocks)if(b.table) assert.ok(b.table.every(row=>row.length===b.table[0].length));
+    if(!en){
+      assert.equal(blocks.filter(b=>b.table).length,44);
+      assert.equal(blocks.flatMap(b=>b.math||[]).length,147);
+      assert.match(sections.at(-1).body.at(-1),/持续跟踪技术进展/);
+    }
+    const grid=sections[33].body.find(b=>b.fleetMatrix).table;
+    annualProfits.forEach((unit,i)=>fleetSizes.forEach((fleet,j)=>{
+      assert.equal(grid[i+1][j+1].replaceAll('*',''),'$'+Math.round(teslaCase({unit,fleet}).price));
+    }));
   }
 });

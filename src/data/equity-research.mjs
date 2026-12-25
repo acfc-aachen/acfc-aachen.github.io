@@ -1,3 +1,4 @@
+import { teslaReport } from './tesla.mjs';
 import { nvidiaReport } from './nvidia.mjs';
 import { appleReport } from './apple.mjs';
 import { koReport } from './ko.mjs';
@@ -308,7 +309,8 @@ export function research(en) {
     shares:[t('股本变化','Share count'),'https://stockanalysis.com/stocks/rklb/statistics/'],
     rHistory:[t('历年市销率','Historical P/S'),'https://stockanalysis.com/stocks/rklb/financials/ratios/']
   };
+  const tesla=teslaReport(en);
   const nv=nvidiaReport(en);
   const google=alphabetReport(en), amazon=amazonReport(en), mcd=mcdReport(en), msft=msftReport(en), tsm=tsmReport(en), ko=koReport(en), apple=appleReport(en);
-  return { ...(en ? english : excerpts), GOOGL:google.report, AMZN:amazon.report, MCD:mcd.report, MSFT:msft.report, TSM:tsm.report, KO:ko.report, AAPL:apple.report, NVDA:nv.report, references:{...nv.references,...apple.references,...ko.references,...references,...google.references,...amazon.references,...mcd.references,...msft.references,...tsm.references} };
+  return { ...(en ? english : excerpts), GOOGL:google.report, AMZN:amazon.report, MCD:mcd.report, MSFT:msft.report, TSM:tsm.report, KO:ko.report, AAPL:apple.report, NVDA:nv.report, TSLA:tesla.report, references:{...tesla.references,...nv.references,...apple.references,...ko.references,...references,...google.references,...amazon.references,...mcd.references,...msft.references,...tsm.references} };
 }

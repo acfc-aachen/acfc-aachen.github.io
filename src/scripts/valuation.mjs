@@ -1,3 +1,4 @@
+import { teslaLab, fleetMatrix, fleetReverse } from './tesla-lab.mjs';
 import { nvLab, appleLab, koLab, mcdLab, msftLab, tsmLab } from './mcd-lab.mjs';
 import { research } from '../data/equity-research.mjs';
 import { coverage, calculate, valuationBand, formulaRules } from '../data/valuation.mjs';
@@ -123,6 +124,7 @@ function block(b) {
   if (b.math) return '<div class="formula math-lines">'+b.math.map(displayMath).join('')+'</div>';
   if (b.ordered) return '<ol>'+b.ordered.map(item=>'<li>'+inline(item)+'</li>').join('')+'</ol>';
   if (typeof b === 'string') return '<p>'+inline(b)+'</p>';
+  if (b.fleetMatrix) return fleetMatrix(b.table,{inline,table,t});
   if (b.table) return table(b.table.map(row=>row.map(inline)));
   if (b.list) return '<ul>'+b.list.map(item=>'<li>'+inline(item)+'</li>').join('')+'</ul>';
   if (b.heading) return '<h4>'+inline(b.heading)+'</h4>';
@@ -145,34 +147,35 @@ function render(){
       <div class="sources">${ready.map(r=>`<a href="#${r.symbol}">${r.name} →</a>`).join('')}</div></div>`;
     return;
   }
+  const tesla=m.method==='tesla';
   const nv=m.method==='nvda', apple=m.method==='apple';
   const ko=m.method==='normalizedEPS';
   const mcd=m.method==='franchise', pe=m.method==='pe', amazon=c.symbol==='AMZN';
-  const tsm=m.method==='adr', msft=c.symbol==='MSFT', lab=nv?nvLab:apple?appleLab:ko?koLab:tsm?tsmLab:msft?msftLab:mcd?mcdLab:null;
+  const tsm=m.method==='adr', msft=c.symbol==='MSFT', lab=tesla?teslaLab:nv?nvLab:apple?appleLab:ko?koLab:tsm?tsmLab:msft?msftLab:mcd?mcdLab:null;
   const modelUnits=ko||apple?t('美元 / 股','USD per share'):tsm?t('金额用亿新台币，股数用亿股','TWD 100M and shares in 100M'):units;
   const formatSales=tsm?x=>t(x.toFixed(2)+' 万亿新台币','NT$'+x.toFixed(2)+'T'):sales;
   const dividendLab=lab?lab(c,{t,money,pct,tone,sales,equation,units:modelUnits}):null;
   const segment=amazon?m.cases[1]:null;
   const unit=pe||ko||apple||nv?t('远期市盈率','Forward P/E'):rocket?'EV / Revenue':'P/S';
   const cases=[
-    [t('悲观','Bear'),c.low,m.low[1]],
-    [t('基准','Base'),c.base,m.base],
-    [t('乐观','Bull'),c.high,m.high[1]],
+    [t('悲观','Bear'),c.low,tesla?null:m.low[1]],
+    [t('基准','Base'),c.base,tesla?null:m.base],
+    [t('乐观','Bull'),c.high,tesla?null:m.high[1]],
     [t('倍数不变','Constant'),c.flat,c.flatMultiple]
   ];
   const limit=Math.max(.5,...cases.map(([,p])=>Math.abs(p/c.close-1)));
-  const breakeven=c.requiredMultiple(c.close);
-  const needSales=c.requiredRevenue(c.close*1.15);
-  const reverse=[
+  const breakeven=tesla?null:c.requiredMultiple(c.close);
+  const needSales=tesla?null:c.requiredRevenue(c.close*1.15);
+  const reverse=tesla?null:[
     nv?t(['股价回报','对应股价','所需 PE','13 倍时所需 FY2029 营收'],['Price return','Exit price','Required P/E','FY2029 sales at 13×']):ko?t(['股价回报','对应股价','所需 PE','23 倍时所需营收'],['Price return','Exit price','Required P/E','Sales at 23×']):tsm?t(['股价回报','对应股价','台股 PE','基准 PE 下所需营收'],['Price return','Exit price','TW P/E','Sales at base P/E']):mcd?t(['股价回报','对应股价','所需 PE','基准 PE 下所需系统销售额'],['Price return','Exit price','P/E','System sales at base P/E']):t(['持有期回报','对应股价','所需倍数','基准倍数下所需营收'],['Return','Price','Multiple','Sales at base multiple']),
     ...[0,0.15,0.30].map(r=>[pct(r),money(c.close*(1+r)),c.requiredMultiple(c.close*(1+r)).toFixed(1)+'×',formatSales(c.requiredRevenue(c.close*(1+r)))])
   ];
-  const rule = nv ? 'nvTarget' : apple ? 'appleTarget' : ko ? 'koPrice' : tsm ? 'tsPrice' : msft ? 'msftPrice' : mcd ? 'mcdPrice' : amazon ? 'amznPrice' : pe ? 'peTarget' : rocket ? 'parts' : 'equity';
+  const rule = tesla ? 'teslaTarget' : nv ? 'nvTarget' : apple ? 'appleTarget' : ko ? 'koPrice' : tsm ? 'tsPrice' : msft ? 'msftPrice' : mcd ? 'mcdPrice' : amazon ? 'amznPrice' : pe ? 'peTarget' : rocket ? 'parts' : 'equity';
   const initialSales=amazon?segment.aws:m.sales28;
   const amount = n => String(+(n * (en ? 1 : 10)).toFixed(4));
   function substitution(revenue, multiple, margin=m.margin, parts=segment, value=m.investments) {
     if (tsm) return dividendLab.substitution(c.scenarios[1]);
-    if (msft||ko||apple||nv) return dividendLab.substitution();
+    if (tesla||msft||ko||apple||nv) return dividendLab.substitution();
     if (mcd) return dividendLab.substitution(m.scenarios[1]);
     if (amazon) {
       const rate=x=>+(x*100).toFixed(2)+'%';
@@ -185,12 +188,12 @@ function render(){
     return 'P₂₀₂₇ = '+numerator+' ÷ '+amount(m.shares27)+' ≈ '+money(c.price(revenue,multiple));
   }
   q('#research').innerHTML=`
-    <div class="paper${nv?' nv-report':''}">
+    <div class="paper${nv||tesla?' nv-report':''}">
       ${headline(c)}
       ${en&&report.lead?'<p class="lead">'+report.lead+'</p>':''}
       ${report.intro?.map(block).join('')||''}
       ${report.sections.map(chapter).join('')}
-      <details class="reverse">
+      ${tesla?fleetReverse(c,{t,money,pct,table}):`<details class="reverse">
         <summary>${t('不同回报对应的收入与估值倍数','Sales and multiples required for each return')}</summary>
         <p>${t('假设持有到 2027 年底。下表从同一个收盘价出发，分别固定收入或固定倍数，看另一项需要达到多少。最后两列是两条独立路径。','Assume a sale at the end of 2027. The last two columns give alternative paths to each return, holding either forecast sales or the base multiple fixed.')}</p>
         ${nv?`<div class="reverse-rules">
@@ -235,17 +238,17 @@ function render(){
         </div>`}
         ${table(reverse)}
         <p>${t(`在预计${mcd?'系统销售额':'营收'}下，保本需要 ${breakeven.toFixed(1)} 倍，获得 15% 回报需要 ${c.hurdle.toFixed(1)} 倍。如果市场只给 ${m.base} 倍，要赚 15%，${nv?"FY2029 ":"2028 年"}${mcd?'全系统销售额':rocket?'原有业务收入':'收入'}就要达到 ${formatSales(needSales)}，比预测${needSales<m.sales28?'低':'高'} ${Math.abs((needSales/m.sales28-1)*100).toFixed(1)}%。`,`At forecast sales, break-even requires ${breakeven.toFixed(1)}× and a 15% return requires ${c.hurdle.toFixed(1)}×. At ${m.base}×, a 15% return needs ${formatSales(needSales)} of ${nv?'FY2029':'2028'} ${mcd?'systemwide ':rocket?'legacy ':''}sales, ${Math.abs((needSales/m.sales28-1)*100).toFixed(1)}% ${needSales<m.sales28?'below':'above'} forecast.`)}</p>
-      </details>
+      </details>`}
       <section class="chapter finalcase">
         <small>${t('按 12 月 24 日收盘价','24 Dec closing price')} · ${money(c.close)}</small>
         <h3>${t('模型测算 · 2027 年底','Valuation · Year-end 2027')}</h3>
         ${equation(rule,substitution(m.sales28,m.base),t('基准情景 · ','Base case · ')+modelUnits)}
         <div class="verdict">
-          <div><small>${dividendLab?t('基准股价回报','Price return'):t('基准回报','Base return')}</small><b class="${tone(c.ret)}">${pct(c.ret)}</b></div>
+          <div><small>${dividendLab&&!tesla?t('基准股价回报','Price return'):t('基准回报','Base return')}</small><b class="${tone(c.ret)}">${pct(c.ret)}</b></div>
           <div><small>${t('倍数不变回报','Constant multiple')}</small><b class="${tone(c.flatRet)}">${pct(c.flatRet)}</b></div>
           <div><small>${dividendLab?t('15% 股价回报参考价','15% price-only entry'):t('15% 回报参考价','15% reference price')}</small><b>${money(c.entry)}</b></div>
         </div>
-        ${dividendLab?`<div class="verdict">
+        ${!tesla&&dividendLab?`<div class="verdict">
           <div><small>${t('基准含息回报','Total return')}</small><b class="${tone(c.totalRet)}">${pct(c.totalRet)}</b></div>
           <div><small>${t('假设每股股息','Dividends per share')}</small><b>${money(m.dividend)}</b></div>
           <div><small>${t('15% 含息参考价','15% entry incl. dividends')}</small><b>${money(c.totalEntry)}</b></div>
@@ -260,10 +263,10 @@ function render(){
         <div class="chart labels"><span>${t('情景','Case')}</span><span>${t('回报分布','Price return')}</span><span>${t('目标价','Price')}</span><span>${t('回报','Return')}</span></div>
         ${cases.map(([label,price,mult])=>{
           const r=price/c.close-1,w=Math.abs(r)*50/limit;
-          return `<div class="chart"><span>${label}<small>${+mult.toFixed(2)}×</small></span><div class="track ${tone(r)}" aria-hidden="true"><i style="left:${r<0?50-w:50}%;width:${w}%"></i></div><b>${money(price)}</b><b class="${tone(r)}">${pct(r)}</b></div>`;
+          return `<div class="chart"><span>${label}${mult==null?'':'<small>'+ +mult.toFixed(2)+'×</small>'}</span><div class="track ${tone(r)}" aria-hidden="true"><i style="left:${r<0?50-w:50}%;width:${w}%"></i></div><b>${money(price)}</b><b class="${tone(r)}">${pct(r)}</b></div>`;
         }).join('')}
         ${apple?'<p>'+t('悲观、基准、乐观情景的硬件毛利率分别为 36%、37.5%、39.5%，对应 2028 自然年 EPS 为 $8.96、$10.32、$11.95。下方营收为财年口径。','Hardware margins of 36%, 37.5% and 39.5% imply calendar 2028 EPS of $8.96, $10.32 and $11.95. Sales below are fiscal-year figures.')+'</p>':ko?'<p>'+t('三种情景的 2028 年正常化 EPS 依次为 $3.45、$3.76、$4.00。倍数不变情景使用市场预期 $3.509 和 $3.780。','Normalized 2028 EPS is $3.45, $3.76 and $4.00. The constant multiple case uses consensus EPS of $3.509 and $3.780.')+'</p>':tsm?'<p>'+t('图中倍数均为台股远期 PE。悲观、基准、乐观的 ADR 溢价分别为 0%、5%、8%。倍数不变时沿用收盘汇率、溢价和市场盈利预测。','Multiples refer to Taiwan shares. ADR premiums are 0%, 5% and 8%. The constant case retains closing FX and premium using consensus EPS.')+'</p>':msft?'<p>'+t('悲观、基准、乐观情景的营业利润率依次为 41%、45%、48%。计入的 OpenAI 股权价值分别为 500、1,500、2,400 亿美元。','Bear, base and bull margins are 41%, 45% and 48%. The OpenAI stake contributes $50B, $150B and $240B respectively.')+'</p>':amazon?'<p>'+t('三种情景的 AWS 利润率分别为 31%、36%、39%，非 AWS 为 6%、8%、9%。每股投资价值分别为 $16.64、$33.28、$43.26。','AWS margins are 31%, 36% and 39%. Non-AWS margins are 6%, 8% and 9%. Investments contribute $16.64, $33.28 and $43.26 per share.')+'</p>':pe?'<p>'+t('悲观、基准、乐观情景的营业利润率分别为 29%、33%、36%。倍数不变情景按市场盈利预期计算。','Operating margins are 29%, 33% and 36% in the bear, base and bull cases. Constant P/E uses consensus EPS.')+'</p>':''}
-        <p>${mcd?t('中线为零回报。悲观与乐观情景的全系统销售额分别为 ','The centre line is zero return. Bear and bull systemwide sales are '):t('中线为零回报。悲观与乐观情景的营收假设分别为 ','The centre line is zero return. Bear and bull sales are ')}${formatSales(m.low[0])} / ${formatSales(m.high[0])}${rocket?t('（原有业务）',' (legacy business)'):''}${t('。','.')}</p>
+        ${tesla?'<p>'+t('前三档使用分部估值。倍数不变情景将 2027 年预期市盈率用于 2028 年市场预期 EPS，不纳入左栏价格区间。','The three main cases use a sum of the parts. The separate constant-P/E case applies the 2027 multiple to consensus 2028 EPS and sits outside the sidebar range.')+'</p><div id="fleet-breakdown"></div>':`<p>${mcd?t('中线为零回报。悲观与乐观情景的全系统销售额分别为 ','The centre line is zero return. Bear and bull systemwide sales are '):t('中线为零回报。悲观与乐观情景的营收假设分别为 ','The centre line is zero return. Bear and bull sales are ')}${formatSales(m.low[0])} / ${formatSales(m.high[0])}${rocket?t('（原有业务）',' (legacy business)'):''}${t('。','.')}</p>`}
       </section>
       <section class="panel lab">
         <div class="top"><h3>${t('调整假设','Test assumptions')}</h3><button type="button" id="reset">${t('恢复基准','Reset')}</button></div>
