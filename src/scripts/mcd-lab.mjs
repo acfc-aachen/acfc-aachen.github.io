@@ -1,3 +1,4 @@
+import {tsmCase,tsmSubstitution} from '../data/tsm-model.mjs';
 import {restaurantEconomics} from '../data/mcd-model.mjs';
 
 export function mcdLab(c,{t,money,pct,tone,sales,equation,units}) {
@@ -37,6 +38,24 @@ export function msftLab(c,{t,money,pct,tone,sales,equation,units}) {
   return dividendLab({fields,model,substitution,note,close,t,money,pct,tone,equation,units,rule:'msftPrice',base});
 }
 
+export function tsmLab(c,{t,money,pct,tone,equation,units}){
+  const {m,close}=c, base=c.scenarios[1];
+  const fields=[
+    ['rev',t('2028 营收','2028 sales'),5,12,.05,m.sales28,x=>t(x.toFixed(2)+' 万亿新台币','NT$'+x.toFixed(2)+'T')],
+    ['margin',t('营业利润率','Operating margin'),35,65,.5,56,x=>x+'%'],
+    ['income',t('营业外净收益','Net nonoperating income'),0,3000,50,1500,x=>t(x+' 亿新台币','NT$'+x/10+'B')],
+    ['mult',t('台股远期市盈率','Taiwan forward P/E'),8,26,.5,m.base,x=>x+'×'],
+    ['fx',t('每美元兑换新台币','TWD per USD'),28,38,.1,m.fx,x=>'NT$'+x.toFixed(2)],
+    ['premium',t('ADR 溢价','ADR premium'),0,20,.1,5,x=>x+'%'],
+    ['dividend',t('每股普通股季度股息','Quarterly dividend per share'),0,16,.25,m.quarterly,x=>'NT$'+x.toFixed(2)]
+  ];
+  function model([r,margin,income,pe,fx,premium,quarterly]){
+    return {...tsmCase(r,pe,margin/100,income/10000,fx,premium/100),dps:quarterly*4*m.ratio/fx};
+  }
+  const note=t('税率 17%，普通股 259.4 亿股。汇率同时影响美元目标价与四次分红权益，溢价只影响股价。这里固定新台币盈利，模拟结果不改变左栏排名。','Tax is 17% on 25.94B common shares. FX converts price and four dividend entitlements, holding TWD earnings fixed. The premium affects price only. The sidebar stays fixed.');
+  return dividendLab({fields,model,substitution:tsmSubstitution,note,close,t,money,pct,tone,equation,units,rule:'tsPrice',base});
+}
+
 function dividendLab({fields,model,substitution,note,close,t,money,pct,tone,equation,units,rule,base}){
   const controls=fields.map(([id,label,min,max,step,v])=>
     `<label for="${id}">${label} <output id="${id}Value" for="${id}"></output></label>
@@ -53,10 +72,11 @@ function dividendLab({fields,model,substitution,note,close,t,money,pct,tone,equa
         input.setAttribute('aria-valuetext',label);
         return value;
       });
-      const s=model(values), dps=values.at(-1);
+      const s=model(values), dps=s.dps??values.at(-1);
       const r=s.price/close-1,total=(s.price+dps)/close-1;
       panel.querySelector('.substitution').textContent=substitution(s);
       panel.querySelector('.result').innerHTML=
+        (s.adr==null?'':metric(t('每份 ADR 盈利','EPS per ADR'),money(s.adr))+metric(t('四次股息合计','Gross dividends'),money(dps)))+
         metric(t('模拟目标价','Model price'),money(s.price))+
         metric(t('股价回报','Price return'),pct(r),tone(r))+
         metric(t('含息总回报','Total return'),pct(total),tone(total))+

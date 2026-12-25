@@ -171,3 +171,29 @@ test('MSFT separates calendar core earnings, OpenAI and cash dividends',()=>{
     }
   }
 });
+
+test('TSM applies the five-share conversion and premium once and separates local P/E from ADR P/E',()=>{
+  const c=calculate(coverage.find(([ticker])=>ticker==='TSM'));
+  assert.deepEqual([c.low,c.base,c.high,c.flat,c.entry,c.totalEntry,c.parity].map(n=>n.toFixed(2)),
+    ['211.98','409.03','641.19','444.17','355.67','360.42','320.79']);
+  assert.equal((100*c.currentPremium).toFixed(2),'8.52');
+  assert.equal((100*c.totalRet).toFixed(1),'19.1');
+  assert.equal(c.scenarios[1].adr.toFixed(2),'24.35');
+  assert.equal(c.price(8.7,16,.56,.15,33,0).toFixed(2),'389.55');
+  assert.equal(c.price(8.7,16,.56,.15,35,.05).toFixed(2),'385.65');
+  assert.equal(c.requiredRevenue(c.close*1.15-c.m.dividend).toFixed(2),'8.39');
+  assert.equal(c.flatMultiple,c.m.localClose/c.m.consensus27);
+  for(const r of [0,.15,.30]) {
+    const target=c.close*(1+r);
+    assert.ok(Math.abs(c.price(c.requiredRevenue(target),c.m.base)-target)<1e-8);
+    assert.ok(Math.abs(c.price(c.m.sales28,c.requiredMultiple(target))-target)<1e-8);
+  }
+  for(const en of [false,true]) {
+    const {sections}=research(en).TSM;
+    assert.equal(sections.length,26);
+    for(const block of sections.flatMap(s=>s.body)){
+      if(block.table) assert.ok(block.table.every(row=>row.length===block.table[0].length && row.every(v=>typeof v==='string')));
+      if(block.formula) assert.ok(formulaRules(en)[block.rule]);
+    }
+  }
+});

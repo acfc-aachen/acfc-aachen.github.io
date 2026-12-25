@@ -1,7 +1,8 @@
+import { tsmModel, calculateTsm } from './tsm-model.mjs';
 import { mcdModel, calculateMcd } from './mcd-model.mjs';
 import { amazonModel } from './amazon-model.mjs';
 
-// Closing prices on 2026-12-24, USD. Inputs are in billions of USD and billions of shares.
+// Closing prices on 2026-12-24, USD. Default units are USD billions and billions of shares. TSM uses its own TWD model.
 // Forecast multiples are scenario assumptions, not published targets.
 export const coverage = [
   ['NET','Cloudflare',396.92], ['RKLB','Rocket Lab',56.44],
@@ -19,6 +20,7 @@ export const models = {
     low:[455,17,.41,50,6], base:21, high:[565,25,.48,240,2],
     consensusEPS27:(19.96+24.15)/2, consensusEPS28:(24.15+30.03)/2
   },
+  TSM:tsmModel,
   MCD:mcdModel,
   AMZN: amazonModel(coverage.find(([ticker])=>ticker==='ANT')[2]),
   GOOGL: {
@@ -46,6 +48,7 @@ export const models = {
 };
 export function calculate([symbol,name,close]) {
   const m=models[symbol];
+  if (m===tsmModel) return calculateTsm([symbol,name,close]);
   if (m===mcdModel) return calculateMcd([symbol,name,close]);
   if (!m) return {symbol,name,close};
   const {sales27,sales28,sharesNow,shares27,otherEV,debt}=m;
@@ -92,6 +95,23 @@ export function formulaRules(en) {
     msftEPS:['EPS[core] = (R × m − C) × (1 − t) ÷ N',t('营收 R 乘营业利润率 m，扣除经常性营业外净支出 C，按税率 t 纳税，再除以稀释股数 N。剔除投资损益。','Deduct recurring net nonoperating expense C from sales R times operating margin m. Apply tax t and divide by diluted shares N. Exclude investment gains and losses.')],
     msftPrice:['P[2027] = ((R[2028] × m − C) × (1 − t) × PE + V[OpenAI]) ÷ N',t('用自然年 2028 年营业利润减经常性营业外净支出 C，对税后利润应用远期市盈率，加上折价后的 OpenAI 股权价值 V，再除以稀释股数 N。','Deduct recurring net expense C from calendar 2028 operating income and apply forward P/E to after-tax earnings. Add the discounted OpenAI stake V and divide by diluted shares N.')],
     msftHurdle:['m = ((P[target] × N − V[OpenAI]) ÷ (PE × (1 − t)) + C) ÷ R[2028]',t('目标市值减去计入的 OpenAI 价值，倒推所需税前利润，加回营业外净支出，除以预计营收。','Subtract the stake from target market cap. Solve for pretax income, add recurring net expense and divide by sales.')],
+    chip:['C[chip] = P[wafer] ÷ (N[dies] × Yield)',t('晶圆价格除以每片晶圆的合格芯片数量。','Divide the wafer price by the number of good dies.')],
+    wafer:['R[per wafer] = Revenue ÷ Shipments',t('集团收入除以 12 英寸等效出货片数，包含先进封装等服务。','Group revenue including packaging divided by 12-inch equivalent wafers shipped.')],
+    volumeMix:['g[R] = (1 + g[V]) × (1 + g[P]) − 1',t('将出货量增长与每片对应收入增长合并。','Compound changes in volume and revenue per wafer.')],
+    tsDelta:['ΔP = ΔEBIT × (1 − t) ÷ N[ADR] × PE[TW] × (1 + d)',t('营业利润变化扣税后分摊至每份等效 ADR，乘台股市盈率及溢价系数。','Allocate after-tax changes in operating income over ADR equivalents and apply the local P/E and premium.')],
+    tsParity:['P[parity] = P[TW] × 5 ÷ FX',t('每份 ADR 对应五股普通股，FX 表示 1 美元可兑换的新台币。','Five common shares per ADR. FX denotes Taiwan dollars per US dollar.')],
+    tsPremium:['d = P[ADR] ÷ P[parity] − 1',t('用美股交易价与台股折算价比较。','Compare the US quote with the converted Taiwan price.')],
+    tsEbit:['EBIT = R × m',t('营收乘以营业利润率。','Revenue times operating margin.')],
+    tsNI:['NI = (EBIT + I) × (1 − t)',t('营业利润加经常性营业外净收益 I，扣除所得税。','Include recurring net nonoperating income I and apply income tax.')],
+    tsEPS:['EPS[TW] = NI ÷ N',t('用净利润除以普通股稀释股数 N。','Net income divided by diluted common shares N.')],
+    tsADR:['EPS[ADR] = EPS[TW] × 5 ÷ FX',t('将五股普通股的盈利换算为美元。交易溢价只作用于股价。','Convert the earnings of five shares into dollars. The premium affects price only.')],
+    tsPrice:['P[2027] = ((R[2028] × m + I) × (1 − t) ÷ N) × 5 ÷ FX × PE[TW] × (1 + d)',t('从 2028 年收入 R、营业利润率 m、经常性营业外净收益 I 和税率 t 算出净利润，除以普通股数 N。每份 ADR 对应 5 股，按汇率 FX 转成美元，乘台股远期市盈率和 ADR 溢价系数。','Apply margin m to 2028 sales R, add recurring income I, deduct tax t and divide by shares N. Convert five shares at FX, then apply Taiwan forward P/E and the ADR premium d.')],
+    tsDiv:['D[ADR] = D[quarter, TW] × 4 × 5 ÷ FX',t('按四次同额分红权益估算每份 ADR 的税前股息。','Estimate gross dividends on five shares over four equal quarterly entitlements.')],
+    tsFCF:['FCF = NI × c',t('净利润乘以假设的现金转化率 c。','Multiply net income by assumed cash conversion c.')],
+    tsPerFCF:['FCF[ADR] = FCF ÷ N × 5 ÷ FX',t('把五股对应的自由现金流换算成美元。','Convert free cash flow on five shares into US dollars.')],
+    tsNeed:['EPS[TW] = P[target] × FX ÷ (5 × PE[TW] × (1 + d))',t('从目标价剔除溢价，将所需盈利换回每股新台币。','Remove the premium and solve for required earnings per Taiwan share.')],
+    tsSales:['R[2028] = (EPS[TW] × N ÷ (1 − t) − I) ÷ m',t('由所需盈利倒推税前利润，扣除营业外净收益后除以营业利润率。','Infer pretax earnings, subtract recurring nonoperating income, then divide by the operating margin.')],
+    tsBand:['Position = (P[0] − P[bear]) ÷ (P[bull] − P[bear])',t('收盘价在悲观到乐观价格带内的位置，不代表情景概率。','The close’s location in the price range conveys no scenario probabilities.')],
     storeGrowth:['1 + g[sales] = (1 + g[traffic]) × (1 + g[ticket])',t('同店销售额由客流量和客单价共同决定。','Same-store sales reflect both transactions and average spend per order.')],
     shareOf:['w = X ÷ Y',t('分项金额 X 除以可比总额 Y。','Divide a component X by the relevant total Y.')],
     fcfYield:['Y[FCF] = FCF ÷ V[equity]',t('自由现金流除以收盘时的股票总市值。','Free cash flow divided by the equity market value at the close.')],
