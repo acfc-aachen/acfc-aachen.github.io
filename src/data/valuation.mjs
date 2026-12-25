@@ -9,7 +9,7 @@ export const coverage = [
   ['ANT','Anthropic',157.05], ['INTC','Intel',57.07], ['TSLA','Tesla',393.52],
   ['SPCX','SpaceX',155.15], ['AMZN','Amazon',274.21], ['GOOGL','Alphabet (Google)',292.91],
   ['MSFT','Microsoft',466.63], ['NVDA','NVIDIA',141.83], ['AAPL','Apple',345.67],
-  ['TSM','TSMC ADR',348.11], ['UNH','UnitedHealth',350.35], ['BRK.B','Berkshire Hathaway B',587.84],
+  ['TSM','TSMC ADR',348.11], ['BRK.B','Berkshire Hathaway B',587.84],
   ['MCD',"McDonald’s",287.03], ['KO','Coca-Cola',94.07]
 ];
 export const models = {
