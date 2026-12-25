@@ -1,3 +1,4 @@
+import { math } from './math.mjs';
 import {intelCases,intelCase,intelRequired} from '../data/intel-model.mjs';
 
 export function intelReverse(c,{t,money,pct,table,sales}){
@@ -42,7 +43,7 @@ export function intelLab(c,{t,money,pct,tone,sales,equation,units}){
         el.setAttribute('aria-valuetext',label);
       }
       const x=intelCase(inputs),r=x.price/c.close-1;
-      find('.substitution').textContent=substitution(x);
+      find('.substitution').innerHTML=math(substitution(x));
       find('.result').innerHTML=metric(t('模拟目标价','Model price'),money(x.price))+
         metric(t('股价回报','Price return'),pct(r),tone(r))+
         metric(t('15% 回报参考价','15% entry'),money(x.price/1.15))+

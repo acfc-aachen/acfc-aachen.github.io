@@ -1,3 +1,4 @@
+import { math } from './math.mjs';
 import {nvCase} from '../data/nvidia-model.mjs';
 import {appleCase} from '../data/apple-model.mjs';
 import {tsmCase,tsmSubstitution} from '../data/tsm-model.mjs';
@@ -130,7 +131,7 @@ function dividendLab({fields,model,substitution,note,close,t,money,pct,tone,equa
       });
       const s=model(values), dps=s.dps??values.at(-1);
       const r=s.price/close-1,total=(s.price+dps)/close-1;
-      panel.querySelector('.substitution').textContent=substitution(s);
+      panel.querySelector('.substitution').innerHTML=math(substitution(s));
       panel.querySelector('.result').innerHTML=
         (rule==='nvTarget'?metric(t('FY2029 核心 EPS','FY2029 core EPS'),money(s.eps))+metric(t('净利润','Net income'),sales(s.net)):'')+
         (s.cy==null?'':metric(t('FY2028 每股盈利','FY2028 EPS'),money(s.eps))+metric(t('2028 自然年每股盈利','CY2028 EPS'),money(s.cy)))+

@@ -190,7 +190,6 @@ footer a:first-child{margin-right:auto}
 .formula,.reverse-rules{margin-top:16px;padding:17px 20px;background:#eff6ff;color:#103e6f;border-radius:12px;line-height:1.55;overflow-wrap:anywhere}
 .formula small{color:#466684;font-size:12px;letter-spacing:.02em}
 .symbols{font-family:Cambria,Georgia,"Microsoft YaHei",serif;font-size:20px;line-height:1.6;margin:3px 0}
-.symbols sub{font-size:.64em}
 .meaning{color:#3f5b75;font-size:14px;line-height:1.75}
 .meaning+small{border-top:1px solid #d2e3f6;margin-top:12px;padding-top:10px}
 .substitution{font-weight:620;font-size:17px;margin-top:4px}
@@ -215,11 +214,6 @@ footer a:first-child{margin-right:auto}
 
 .math-lines{overflow-x:auto;max-width:100%;padding-block:12px}
 .math-lines .symbols{font-size:clamp(16px,1.4vw,19px);text-wrap:wrap;line-height:1.75}
-.math-lines strong{display:inline-block;border:1px solid currentColor;padding:0 6px;border-radius:4px}
-.fraction{display:inline-flex;flex-direction:column;vertical-align:middle;align-items:stretch;text-align:center;line-height:1.45;max-width:100%}
-.fraction>span{padding:.12em .25em}
-.fraction>span:first-child{border-bottom:1px solid currentColor}
-.math-lines sub,.math-lines sup{font-size:.72em}
 .nv-report .chapter h3 span{flex:none;white-space:nowrap}
 @media(max-width:640px){
   .nv-report .chapter .datawrap table:not(:has(th:nth-child(5))){min-width:100%;width:100%}
@@ -240,3 +234,50 @@ footer a:first-child{margin-right:auto}
 .lab:has(#profit-mode){scroll-margin-top:16px}
 .lab:has(#profit-mode, #foundry) .result{font-size:20px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow-wrap:anywhere}
 .lab .matrix-back{margin-top:14px;font-size:13px}
+
+/* Native equations stay intact on narrow screens. Only the equation scrolls. */
+.formula{
+  background:linear-gradient(110deg,#f3f8ff,#f7faff);
+  border:1px solid #dce8f6;
+  color:#11385f;
+  min-width:0;
+}
+.formula .symbols,.formula .substitution{
+  display:block;
+  overflow-x:auto;
+  max-width:100%;
+  padding: .42em .15em;
+  line-height:1.45;
+  font-weight:400;
+  font-size:clamp(18px,1.5vw,21px);
+  scrollbar-width:thin;
+  scrollbar-color:#b4cbe0 transparent;
+}
+.formula small{display:block;font-weight:600}
+.formula math{
+  font-family:"Cambria Math","STIX Two Math","Latin Modern Math",math,serif;
+  font-size:inherit;
+  letter-spacing:normal;
+  white-space:nowrap;
+  width:max-content;
+  margin-inline:auto;
+  padding:.15em;
+}
+.formula mtext{font-family:Cambria,Georgia,"Microsoft YaHei",serif}
+.formula mtext:lang(zh){font-size:.9em}
+.formula mn + mtext,.formula mi + mi{padding-left:.2em}
+.formula .math-result{
+  color:#074d91;
+  border:1px solid #82acd6;
+  border-radius:5px;
+  padding:.15em .38em;
+  background:#e6f1ff;
+}
+.formula .substitution{color:#064e90;font-size:clamp(17px,1.4vw,20px)}
+.lab .formula .symbols,.lab .formula .substitution{font-size:17px}
+@media(max-width:600px){
+  .formula{padding-inline:10px}
+  .formula .symbols,.formula .substitution{font-size:17px}
+}
+.formula mtd{math-style:normal;padding:.14em .04em;text-align:left}
+.formula math mtable{font:inherit}

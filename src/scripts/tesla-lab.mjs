@@ -1,3 +1,4 @@
+import { math } from './math.mjs';
 import {teslaCase, vehicleProfit, requiredFleet, fleetSizes, annualProfits} from '../data/tesla-model.mjs';
 
 const quantity=(x,t)=>x==null?t('无法达到','Unreachable'):t(Math.round(x*100)+' 万辆',x.toFixed(2)+'M');
@@ -53,7 +54,7 @@ export function teslaLab(c,{t,money,pct,tone,equation,units}){
       if(derived)data.unit=vehicleProfit(data.paid/100,data.fare);
       data.rate/=100;
       const s=teslaCase(data),ret=s.price/c.close-1;
-      find('.substitution').textContent=substitution(s);
+      find('.substitution').innerHTML=math(substitution(s));
       find('.result').innerHTML=metric(t('模拟目标价','Model price'),money(s.price))+metric(t('股价回报','Price return'),pct(ret),tone(ret))+
         metric(t('15% 回报参考价','15% entry'),money(s.price/1.15))+metric(t('单车年利润','Annual profit per car'),money(s.unit));
       summary.innerHTML='<h4>'+t('模拟每股价值','Simulated value per share')+'</h4>'+

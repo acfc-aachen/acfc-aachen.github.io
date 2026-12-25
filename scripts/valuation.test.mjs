@@ -1,3 +1,5 @@
+import {spacexCase,spacexRequired} from '../src/data/spacex-model.mjs';
+import {math} from '../src/scripts/math.mjs';
 import {intelCase,intelRequired} from '../src/data/intel-model.mjs';
 import {teslaCase,requiredFleet,vehicleProfit,fleetSizes,annualProfits} from '../src/data/tesla-model.mjs';
 import { research } from '../src/data/equity-research.mjs';
@@ -15,7 +17,8 @@ test('Coverage lists unique tickers with prices, and only modeled companies have
     if (!stock.m) assert.equal(stock.base, undefined);
     else {
       assert.ok(stock.low < stock.base && stock.base < stock.high);
-      const target=stock.m.method==='intel'?intelCase({multiple:stock.hurdle}).price:
+      const target=stock.m.method==='spacex'?spacexCase({rate:stock.hurdle}).price:
+        stock.m.method==='intel'?intelCase({multiple:stock.hurdle}).price:
         stock.m.method==='tesla'?teslaCase({fleet:stock.hurdle}).price:stock.price(stock.m.sales28,stock.hurdle);
       assert.ok(Math.abs(target / stock.close - 1.15) < 1e-8);
       assert.ok(Math.abs(stock.base / stock.entry - 1.15) < 1e-8);
@@ -340,4 +343,39 @@ test('Intel report preserves 37 sections, 42 tables and 108 lines of math',()=>{
   });
   assert.equal(sections[31].title,'悲观、基准、乐观三种情景');
   assert.equal(tables.at(-1)[6][1],'**$47.78**');
+});
+
+test('SpaceX reconciles segment values, reverse pricing and all forty sensitivity cells',()=>{
+  const c=calculate(coverage.find(row=>row[0]==='SPCX'));
+  const two=x=>x.toFixed(2);
+  assert.deepEqual([c.low,c.base,c.high,c.entry].map(two),['37.54','121.61','271.01','105.75']);
+  assert.equal(two(c.scenarios[1].revenue*10),'3216.12');
+  for(const target of [c.close,c.close*1.15,300,500]){
+    const x=spacexRequired(target);
+    for(const k of ['gw','rate','billed','aiMultiple'])assert.ok(Math.abs(spacexCase({[k]:x[k]}).price-target)<1e-8);
+  }
+  const {sections}=research(false).SPCX, blocks=sections.flatMap(s=>s.body);
+  assert.equal(sections.length,57);
+  assert.equal(blocks.filter(b=>b.table).length,56);
+  assert.equal(blocks.flatMap(b=>b.math||[]).length,166);
+  const grid=sections[40].body.find(b=>b.table).table;
+  for(const [i,row] of grid.slice(1).entries())for(const [j,value] of row.slice(1).entries()){
+    assert.equal('$'+two(spacexCase({rate:26+i*2,billed:(55+j*5)/100}).price),value.replaceAll('*',''));
+  }
+});
+
+test('Equations use MathML for division, nested fractions, powers and sums',()=>{
+  assert.match(math('P₂₀₂₇ = (X + Y) ÷ N'),/<msub>.*2027.*<mfrac>/);
+  assert.match(math('∑[t=1]^(5) {X[t]|(1+r)^(t)}'),/<munderover>.*<mfrac>.*<msup>/);
+  assert.equal(math('{{x|y}+z|w}').split('<mfrac>').length,3);
+  assert.ok(!math('<img>').includes('<img>'));
+  assert.match(math('P₂₀₂₇ ÷ $94.07'),/<mrow><mn>\$94\.07<\/mn><\/mrow><\/mfrac>/);
+  assert.match(math('Σₜ₌₁⁵ Fₜ ÷ (1+r)ᵗ'),/<munderover>.*<mfrac>/);
+  for(const en of [false,true]){
+    const notes=research(en);
+    const all=Object.values(formulaRules(en)).map(r=>r[0]);
+    for(const ticker of Object.keys(models))for(const s of notes[ticker].sections)
+      for(const b of s.body)all.push(...(b.math||[]),...(b.formula?[b.formula]:[]));
+    for(const expr of all)assert.ok(math(expr).startsWith('<math'),expr);
+  }
 });
