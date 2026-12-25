@@ -124,3 +124,28 @@ test('AMZN separates AI investments from operating earnings and rolls consensus 
     }
   }
 });
+
+test('MCD separates system sales, corporate revenue, operating earnings and dividends',()=>{
+  const c=calculate(coverage.find(([ticker])=>ticker==='MCD'));
+  const [bear,base,bull]=c.m.scenarios;
+  assert.deepEqual([bear.price,base.price,bull.price,c.flat,c.entry,c.totalEntry].map(n=>n.toFixed(2)),
+    ['231.02','305.42','379.96','305.14','265.58','272.30']);
+  assert.equal((base.revenue*10).toFixed(2),'270.05');
+  assert.equal((base.ebit*10).toFixed(2),'143.58');
+  assert.equal((100*c.ret).toFixed(1),'6.4');
+  assert.equal((100*c.totalRet).toFixed(1),'9.1');
+  assert.equal(c.requiredMultiple(c.close*1.15-c.m.dividend).toFixed(2),'22.69');
+  for(const r of [0,.15,.30]) {
+    const target=c.close*(1+r);
+    assert.ok(Math.abs(c.price(c.requiredRevenue(target),c.m.base)-target)<1e-8);
+    assert.ok(Math.abs(c.price(c.m.sales28,c.requiredMultiple(target))-target)<1e-8);
+  }
+  for(const en of [false,true]) {
+    const {sections}=research(en).MCD;
+    assert.equal(sections.length,17);
+    for(const block of sections.flatMap(s=>s.body)){
+      if(block.table) assert.ok(block.table.every(row=>row.length===block.table[0].length && row.every(v=>typeof v==='string')));
+      if(block.formula) assert.ok(formulaRules(en)[block.rule]);
+    }
+  }
+});

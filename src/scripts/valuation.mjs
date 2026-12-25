@@ -1,3 +1,4 @@
+import { mcdLab } from './mcd-lab.mjs';
 import { research } from '../data/equity-research.mjs';
 import { coverage, calculate, valuationBand, formulaRules } from '../data/valuation.mjs';
 
@@ -130,7 +131,8 @@ function render(){
       <div class="sources">${ready.map(r=>`<a href="#${r.symbol}">${r.name} →</a>`).join('')}</div></div>`;
     return;
   }
-  const pe=m.method==='pe', amazon=c.symbol==='AMZN';
+  const mcd=m.method==='franchise', pe=m.method==='pe', amazon=c.symbol==='AMZN';
+  const dividendLab=mcd?mcdLab(c,{t,money,pct,tone,sales,equation,units}):null;
   const segment=amazon?m.cases[1]:null;
   const unit=pe?t('远期市盈率','Forward P/E'):rocket?'EV / Revenue':'P/S';
   const cases=[
@@ -143,13 +145,14 @@ function render(){
   const breakeven=c.requiredMultiple(c.close);
   const needSales=c.requiredRevenue(c.close*1.15);
   const reverse=[
-    t(['持有期回报','对应股价','所需倍数','基准倍数下所需营收'],['Return','Price','Multiple','Sales at base multiple']),
+    mcd?t(['股价回报','对应股价','所需 PE','基准 PE 下所需系统销售额'],['Price return','Exit price','P/E','System sales at base P/E']):t(['持有期回报','对应股价','所需倍数','基准倍数下所需营收'],['Return','Price','Multiple','Sales at base multiple']),
     ...[0,0.15,0.30].map(r=>[pct(r),money(c.close*(1+r)),c.requiredMultiple(c.close*(1+r)).toFixed(1)+'×',sales(c.requiredRevenue(c.close*(1+r)))])
   ];
-  const rule = amazon ? 'amznPrice' : pe ? 'peTarget' : rocket ? 'parts' : 'equity';
+  const rule = mcd ? 'mcdPrice' : amazon ? 'amznPrice' : pe ? 'peTarget' : rocket ? 'parts' : 'equity';
   const initialSales=amazon?segment.aws:m.sales28;
   const amount = n => String(+(n * (en ? 1 : 10)).toFixed(4));
   function substitution(revenue, multiple, margin=m.margin, parts=segment, value=m.investments) {
+    if (mcd) return dividendLab.substitution(m.scenarios[1]);
     if (amazon) {
       const rate=x=>+(x*100).toFixed(2)+'%';
       const operating=amount(parts.aws)+' × '+rate(parts.cloudMargin)+' + '+amount(parts.other)+' × '+rate(parts.otherMargin);
@@ -168,7 +171,12 @@ function render(){
       <details class="reverse">
         <summary>${t('不同回报对应的收入与估值倍数','Sales and multiples required for each return')}</summary>
         <p>${t('假设持有到 2027 年底。下表从同一个收盘价出发，分别固定收入或固定倍数，看另一项需要达到多少。最后两列是两条独立路径。','Assume a sale at the end of 2027. The last two columns give alternative paths to each return, holding either forecast sales or the base multiple fixed.')}</p>
-        ${amazon?`<div class="reverse-rules">
+        ${mcd?`<div class="reverse-rules">
+          <div>${t('下表只算股价回报。含息回报的推导见第 15 节。','This table uses price return only. Section 15 covers cash dividends.')}</div>
+          <div>${t('所需 PE = 目标股价 ÷ 基准每股盈利','Required P/E = target ÷ base EPS')}</div>
+          <div>${t('所需营业利润 = 目标股价 × 6.95 ÷（21.5 × 78%）+ 17','Required EBIT = price × 0.695 ÷ (21.5 × 78%) + 1.7')}</div>
+          <div>${t('所需系统销售额（亿美元）=（所需营业利润 − 3.6 + 67 × (12.6% × 84% − 15%)）÷ (12.6% × 84% − 2.1%)','Required system sales ($B) = (required EBIT − 0.36 + 6.7 × (12.6% × 84% − 15%)) ÷ (12.6% × 84% − 2.1%)')}</div>
+        </div>`:amazon?`<div class="reverse-rules">
           <div>${t('目标股价 = 收盘价 ×（1 + 目标回报率）','Target = close × (1 + required return)')}</div>
           <div>${t('所需主营 PE =（目标股价 − 每股投资价值）÷ 正常化 EPS','Required operating P/E = (target − investments per share) ÷ normalized EPS')}</div>
           <div>${t('所需营收 = ［（目标股价 × 股数 − 投资价值）÷（23 × 79%）+ 净利息］÷ 16.4%','Sales = ((target × shares − investments) ÷ (23 × 79%) + net interest) ÷ 16.4%')}</div>
@@ -185,19 +193,24 @@ function render(){
           <div>${rocket?t('所需原有业务营收 = 原有业务所需企业价值 ÷ 基准倍数','Required legacy sales = required legacy EV ÷ base multiple'):t('所需营收 = 所需市值 ÷ 基准市销率','Required sales = required equity value ÷ base P/S')}</div>
         </div>`}
         ${table(reverse)}
-        <p>${t(`在预计营收下，保本需要 ${breakeven.toFixed(1)} 倍，获得 15% 回报需要 ${c.hurdle.toFixed(1)} 倍。如果市场只给 ${m.base} 倍，要赚 15%，2028 年${rocket?'原有业务':''}收入就要达到 ${sales(needSales)}，比预测${needSales<m.sales28?'低':'高'} ${Math.abs((needSales/m.sales28-1)*100).toFixed(1)}%。`,`At forecast sales, break-even requires ${breakeven.toFixed(1)}× and a 15% return requires ${c.hurdle.toFixed(1)}×. At ${m.base}×, a 15% return needs ${sales(needSales)} of 2028 ${rocket?'legacy ':''}sales, ${Math.abs((needSales/m.sales28-1)*100).toFixed(1)}% ${needSales<m.sales28?'below':'above'} forecast.`)}</p>
+        <p>${t(`在预计${mcd?'系统销售额':'营收'}下，保本需要 ${breakeven.toFixed(1)} 倍，获得 15% 回报需要 ${c.hurdle.toFixed(1)} 倍。如果市场只给 ${m.base} 倍，要赚 15%，2028 年${mcd?'全系统销售额':rocket?'原有业务收入':'收入'}就要达到 ${sales(needSales)}，比预测${needSales<m.sales28?'低':'高'} ${Math.abs((needSales/m.sales28-1)*100).toFixed(1)}%。`,`At forecast sales, break-even requires ${breakeven.toFixed(1)}× and a 15% return requires ${c.hurdle.toFixed(1)}×. At ${m.base}×, a 15% return needs ${sales(needSales)} of 2028 ${mcd?'systemwide ':rocket?'legacy ':''}sales, ${Math.abs((needSales/m.sales28-1)*100).toFixed(1)}% ${needSales<m.sales28?'below':'above'} forecast.`)}</p>
       </details>
       <section class="chapter finalcase">
         <small>${t('按 12 月 24 日收盘价','24 Dec closing price')} · ${money(c.close)}</small>
         <h3>${t('模型测算 · 2027 年底','Valuation · Year-end 2027')}</h3>
         ${equation(rule,substitution(m.sales28,m.base),t('基准情景 · ','Base case · ')+units)}
         <div class="verdict">
-          <div><small>${t('基准回报','Base return')}</small><b class="${tone(c.ret)}">${pct(c.ret)}</b></div>
+          <div><small>${mcd?t('基准股价回报','Price return'):t('基准回报','Base return')}</small><b class="${tone(c.ret)}">${pct(c.ret)}</b></div>
           <div><small>${t('倍数不变回报','Constant multiple')}</small><b class="${tone(c.flatRet)}">${pct(c.flatRet)}</b></div>
-          <div><small>${t('15% 回报参考价','15% reference price')}</small><b>${money(c.entry)}</b></div>
+          <div><small>${mcd?t('15% 股价回报参考价','15% price-only entry'):t('15% 回报参考价','15% reference price')}</small><b>${money(c.entry)}</b></div>
         </div>
-        ${amazon?'<div class="annotation">'+t('基准以正常化 EPS $12.41 乘以 23 倍，再加每股投资价值 $33.28。倍数不变情景按市场 EPS $10.70 和 $14.54 计算，不额外计入持仓。','The base applies 23× to normalized EPS of $12.41 and adds $33.28 per share for investments. Constant P/E uses consensus EPS of $10.70 and $14.54 with no separate holdings adjustment.')+'</div>':pe?'<div class="annotation">'+t('倍数不变情景使用市场预计的 2027、2028 年 EPS，分别为 $14.92 和 $18.43。基准情景使用模型 EPS $16.236。','The constant multiple uses consensus EPS of $14.92 and $18.43. The base case uses modeled EPS of $16.236.')+'</div>':''}
-        <div class="annotation">${t('参考价为基准目标价 ÷ 1.15。左栏按收盘价 ÷ 基准目标价 − 1 判断相对高低，基准回报则为基准目标价 ÷ 收盘价 − 1。价格带只取悲观、基准、乐观三种情景，未折现。非常乐观和倍数不变单独测算。','The reference price is the base target divided by 1.15. The sidebar compares close to base, while return compares base to close. The band uses undiscounted bear, base and bull targets. The constant multiple is a separate test.')}</div>
+        ${mcd?`<div class="verdict">
+          <div><small>${t('基准含息回报','Total return')}</small><b class="${tone(c.totalRet)}">${pct(c.totalRet)}</b></div>
+          <div><small>${t('假设每股股息','Dividends per share')}</small><b>${money(m.dividend)}</b></div>
+          <div><small>${t('15% 含息参考价','15% entry incl. dividends')}</small><b>${money(c.totalEntry)}</b></div>
+        </div>
+        <div class="annotation">${t('左栏和情景图只计股价回报。含息回报和参考价另计四次 $1.93 现金股息，未扣税费，未作再投资。','The sidebar and chart show price returns. Total returns and dividend-inclusive entries assume four $1.93 cash payments before tax, without reinvestment.')}</div>`:amazon?'<div class="annotation">'+t('基准以正常化 EPS $12.41 乘以 23 倍，再加每股投资价值 $33.28。倍数不变情景按市场 EPS $10.70 和 $14.54 计算，不额外计入持仓。','The base applies 23× to normalized EPS of $12.41 and adds $33.28 per share for investments. Constant P/E uses consensus EPS of $10.70 and $14.54 with no separate holdings adjustment.')+'</div>':pe?'<div class="annotation">'+t('倍数不变情景使用市场预计的 2027、2028 年 EPS，分别为 $14.92 和 $18.43。基准情景使用模型 EPS $16.236。','The constant multiple uses consensus EPS of $14.92 and $18.43. The base case uses modeled EPS of $16.236.')+'</div>':''}
+        <div class="annotation">${t('不含息参考价为基准目标价 ÷ 1.15。左栏按收盘价 ÷ 基准目标价 − 1 判断相对高低，基准回报则为基准目标价 ÷ 收盘价 − 1。价格带只取悲观、基准、乐观三种情景，未折现。非常乐观和倍数不变单独测算。','The price-only entry is the base target divided by 1.15. The sidebar compares close to base, while return compares base to close. The band uses undiscounted bear, base and bull targets. The constant multiple is a separate test.')}</div>
       </section>
     </div>
     <div class="split">
@@ -209,11 +222,11 @@ function render(){
           return `<div class="chart"><span>${label}<small>${+mult.toFixed(2)}×</small></span><div class="track ${tone(r)}" aria-hidden="true"><i style="left:${r<0?50-w:50}%;width:${w}%"></i></div><b>${money(price)}</b><b class="${tone(r)}">${pct(r)}</b></div>`;
         }).join('')}
         ${amazon?'<p>'+t('三种情景的 AWS 利润率分别为 31%、36%、39%，非 AWS 为 6%、8%、9%。每股投资价值分别为 $16.64、$33.28、$43.26。','AWS margins are 31%, 36% and 39%. Non-AWS margins are 6%, 8% and 9%. Investments contribute $16.64, $33.28 and $43.26 per share.')+'</p>':pe?'<p>'+t('悲观、基准、乐观情景的营业利润率分别为 29%、33%、36%。倍数不变情景按市场盈利预期计算。','Operating margins are 29%, 33% and 36% in the bear, base and bull cases. Constant P/E uses consensus EPS.')+'</p>':''}
-        <p>${t('中线为零回报。悲观与乐观情景的营收假设分别为 ','The centre line is zero return. Bear and bull sales are ')}${sales(m.low[0])} / ${sales(m.high[0])}${rocket?t('（原有业务）',' (legacy business)'):''}${t('。','.')}</p>
+        <p>${mcd?t('中线为零回报。悲观与乐观情景的全系统销售额分别为 ','The centre line is zero return. Bear and bull systemwide sales are '):t('中线为零回报。悲观与乐观情景的营收假设分别为 ','The centre line is zero return. Bear and bull sales are ')}${sales(m.low[0])} / ${sales(m.high[0])}${rocket?t('（原有业务）',' (legacy business)'):''}${t('。','.')}</p>
       </section>
       <section class="panel lab">
         <div class="top"><h3>${t('调整假设','Test assumptions')}</h3><button type="button" id="reset">${t('恢复基准','Reset')}</button></div>
-        <label for="rev">${amazon?t('2028 AWS 收入','2028 AWS sales'):rocket?t('2028 原有业务收入','2028 legacy sales'):t('2028 营收','2028 revenue')} <output id="sales"></output></label>
+        ${mcd?dividendLab.html:`<label for="rev">${amazon?t('2028 AWS 收入','2028 AWS sales'):rocket?t('2028 原有业务收入','2028 legacy sales'):t('2028 营收','2028 revenue')} <output id="sales"></output></label>
         <input id="rev" type="range" min="${Math.floor(initialSales*600)}" max="${Math.ceil(initialSales*1500)}" step="${pe?1000:1}" value="${Math.round(initialSales*1000)}">
         ${pe?`<label for="margin">${amazon?t('AWS 营业利润率','AWS margin'):t('营业利润率','Operating margin')} <output id="marginValue"></output></label>
         <input id="margin" type="range" min="15" max="50" step="0.5" value="${(amazon?segment.cloudMargin:m.margin)*100}">`:''}
@@ -227,11 +240,12 @@ function render(){
         <input id="mult" type="range" min="5" max="45" step="0.5" value="${m.base}">
         ${equation(rule,substitution(m.sales28,m.base),units)}
         <div class="result" aria-live="polite"></div>
-        <p>${amazon?t('净利息 60 亿美元，税率 21%，稀释股数 111 亿股。投资价值设为 0% 时可单看主营业务。调整仅影响模拟值。','Assumes $6B net interest, 21% tax and 11.1B diluted shares. Set holdings to 0% to isolate operations. Only the simulation changes.'):pe?t('假设有效税率 18%、稀释股数 125 亿股。调整仅影响模拟值。','Assumes 18% tax and 12.5B diluted shares. Changes affect only this simulation.'):rocket?t('此处固定 Iridium 企业价值 63.3 亿美元。','Iridium stays at $6.33B in this calculator.'):t('调整只影响此处的测算。','Changes apply only to this calculator.')}</p>
+        <p>${amazon?t('净利息 60 亿美元，税率 21%，稀释股数 111 亿股。投资价值设为 0% 时可单看主营业务。调整仅影响模拟值。','Assumes $6B net interest, 21% tax and 11.1B diluted shares. Set holdings to 0% to isolate operations. Only the simulation changes.'):pe?t('假设有效税率 18%、稀释股数 125 亿股。调整仅影响模拟值。','Assumes 18% tax and 12.5B diluted shares. Changes affect only this simulation.'):rocket?t('此处固定 Iridium 企业价值 63.3 亿美元。','Iridium stays at $6.33B in this calculator.'):t('调整只影响此处的测算。','Changes apply only to this calculator.')}</p>`}
       </section>
     </div>
     <div class="bottomlinks">${ready.filter(r=>r!==c).map(r=>`<a href="#${r.symbol}">${r.name} →</a>`).join('')}<button type="button" id="backtop">${t('回到顶部','Back to top')} ↑</button></div>`;
   q('#backtop').onclick=()=>window.scrollTo(0,0);
+  if(mcd) return dividendLab.bind(q('.lab'));
   const rev=q('#rev'), mult=q('#mult'), margin=q('#margin');
   function update(){
     const revenue=Number(rev.value)/1000, multiple=Number(mult.value);

@@ -1,3 +1,4 @@
+import { mcdModel, calculateMcd } from './mcd-model.mjs';
 import { amazonModel } from './amazon-model.mjs';
 
 // Closing prices on 2026-12-24, USD. Inputs are in billions of USD and billions of shares.
@@ -11,6 +12,7 @@ export const coverage = [
   ['MCD',"McDonald’s",287.03], ['KO','Coca-Cola',94.07]
 ];
 export const models = {
+  MCD:mcdModel,
   AMZN: amazonModel(coverage.find(([ticker])=>ticker==='ANT')[2]),
   GOOGL: {
     method:'pe', sales27:620, sales28:750, margin:0.33, tax:0.18, shares28:12.5,
@@ -37,6 +39,7 @@ export const models = {
 };
 export function calculate([symbol,name,close]) {
   const m=models[symbol];
+  if (m===mcdModel) return calculateMcd([symbol,name,close]);
   if (!m) return {symbol,name,close};
   const {sales27,sales28,sharesNow,shares27,otherEV,debt}=m;
   const earnings = m.method==='pe';
@@ -73,6 +76,21 @@ export function valuationBand({low, base, high, close}) {
 export function formulaRules(en) {
   const t = (zh, english) => en ? english : zh;
   return {
+    storeGrowth:['1 + g[sales] = (1 + g[traffic]) × (1 + g[ticket])',t('同店销售额由客流量和客单价共同决定。','Same-store sales reflect both transactions and average spend per order.')],
+    shareOf:['w = X ÷ Y',t('分项金额 X 除以可比总额 Y。','Divide a component X by the relevant total Y.')],
+    fcfYield:['Y[FCF] = FCF ÷ V[equity]',t('自由现金流除以收盘时的股票总市值。','Free cash flow divided by the equity market value at the close.')],
+    cover:['Coverage = EBIT ÷ I',t('同期营业利润除以利息支出。','Operating income divided by interest expense for the same period.')],
+    refi:['ΔP = −D × Δi × (1 − t) ÷ N × PE',t('需要再融资的债务 D 乘以利率上升幅度 Δi，换算成税后每股盈利损失并乘以市盈率。','Apply the change in borrowing cost to refinanced debt D, then convert the after-tax EPS impact to price at a fixed P/E.')],
+    cashReturn:['(Dividends + Buybacks) ÷ FCF',t('现金分红和回购支出合计占自由现金流的比例。','Gross dividends and repurchases as a fraction of free cash flow.')],
+    dividendYield:['Y[D] = 4 × D[quarter] ÷ P[0]',t('按最新季度股息年化，除以收盘价。','Annualize the latest quarterly dividend and divide by the closing price.')],
+    takeRate:['k = R[F] ÷ (S − D)',t('总部加盟收入除以加盟店销售额。S 为全系统销售额，D 为直营销售额。','Franchise revenue divided by franchised sales, equal to systemwide sales S less direct sales D.')],
+    mcdRevenue:['R = (S − D) × k + D + A',t('加盟店销售额乘以综合收入比例 k，加上直营销售额 D 和其他收入 A。','Apply the blended rate k to franchised sales and add direct sales D and other revenue A.')],
+    mcdEbit:['EBIT = R[F] × m[F] + D × m[D] + O − S × g',t('加盟收入与直营收入分别乘对应利润率，加其他净经营收益 O，减全系统销售额 S 乘以管理费用率 g。','Add franchise and direct restaurant contributions and net other operating income O. Subtract overhead g times systemwide sales S.')],
+    mcdEPS:['EPS = (EBIT − I) × (1 − t) ÷ N',t('营业利润扣除利息 I 后按税率 t 纳税，再除以稀释股数 N。','Deduct interest I, apply tax rate t and divide by diluted shares N.')],
+    mcdPrice:['P[2027] = (EBIT[2028] − I) × (1 − t) ÷ N × PE[forward]',t('用 2028 年营业利润减利息，扣税后除以稀释股数，再乘以远期市盈率。','Deduct interest and tax from 2028 operating profit, divide by diluted shares and multiply by forward P/E.')],
+    withDividend:['r[total] = (P[2027] + DPS) ÷ P[0] − 1',t('股价加上持有期现金股息 DPS，再计算税前总回报。不假设股息再投资。','Return including cash dividends received, before taxes and without reinvestment.')],
+    totalEntry:['P[buy] = (P[2027] + DPS) ÷ (1 + r)',t('将期末股价和每股股息合计，除以一加目标总回报率。','Divide share price at exit plus dividends by one plus the required total return.')],
+    totalTarget:['P[target] = P[0] × (1 + r) − DPS',t('计算含息目标回报所需的期末股价，先扣除预计收到的股息。','Subtract expected cash dividends to find the exit price needed for the target total return.')],
     amznPrice: ['P[2027] = ((R[AWS] × m[AWS] + R[other] × m[other] − I) × (1 − t) × PE + V) ÷ N',
       t('2028 年各业务营收 R 乘以各自营业利润率 m，相加后扣除净利息 I。税后利润乘以远期市盈率，加上折价后的投资价值 V，再除以稀释股数 N。','Sum 2028 segment sales times margins, deduct net interest I, tax the earnings and apply the forward P/E. Add discounted holdings V and divide by diluted shares N.')],
     amznEPS: ['EPS = (EBIT − I) × (1 − t) ÷ N',t('营业利润减去净利息支出 I，扣税后除以稀释股数。剔除投资重估收益。','Deduct net interest I from operating profit, apply tax and divide by diluted shares. Exclude investment revaluations.')],
