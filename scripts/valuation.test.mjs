@@ -100,3 +100,27 @@ test('GOOGL prices use operating margins while the constant multiple uses consen
     }
   }
 });
+
+test('AMZN separates AI investments from operating earnings and rolls consensus only once',()=>{
+  const a=calculate(coverage.find(([ticker])=>ticker==='AMZN'));
+  assert.deepEqual([a.low,a.base,a.high,a.flat,a.entry].map(x=>x.toFixed(2)),
+    ['190.13','318.76','438.16','372.62','277.18']);
+  assert.equal(a.price(1100,23,.164,0).toFixed(2),'285.48');
+  assert.equal(a.price(1100,23,(330*.34+770*.08)/1100).toFixed(2),'307.96');
+  assert.equal(a.flat,274.21/10.70*14.54);
+  assert.equal(valuationBand(a).side,'bear');
+  assert.ok(Math.abs(a.m.assets[0].value+a.m.assets[1].value-3.484128662*157.05)<1e-8);
+  for (const r of [0,.15,.30]) {
+    const target=a.close*(1+r);
+    assert.ok(Math.abs(a.price(a.requiredRevenue(target),a.m.base)-target)<1e-8);
+    assert.ok(Math.abs(a.price(a.m.sales28,a.requiredMultiple(target))-target)<1e-8);
+  }
+  for(const en of [false,true]) {
+    const {sections}=research(en).AMZN;
+    assert.equal(sections.length,13);
+    for(const block of sections.flatMap(s=>s.body)) {
+      if(block.table) assert.ok(block.table.every(row=>row.length===block.table[0].length));
+      if(block.rule) assert.ok(formulaRules(en)[block.rule]);
+    }
+  }
+});

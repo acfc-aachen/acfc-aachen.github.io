@@ -1,3 +1,5 @@
+import { amazonModel } from './amazon-model.mjs';
+
 // Closing prices on 2026-12-24, USD. Inputs are in billions of USD and billions of shares.
 // Forecast multiples are scenario assumptions, not published targets.
 export const coverage = [
@@ -9,6 +11,7 @@ export const coverage = [
   ['MCD',"McDonald’s",287.03], ['KO','Coca-Cola',94.07]
 ];
 export const models = {
+  AMZN: amazonModel(coverage.find(([ticker])=>ticker==='ANT')[2]),
   GOOGL: {
     method:'pe', sales27:620, sales28:750, margin:0.33, tax:0.18, shares28:12.5,
     low:[680,16,0.29], base:20, high:[800,24,0.36],
@@ -38,12 +41,13 @@ export function calculate([symbol,name,close]) {
   const {sales27,sales28,sharesNow,shares27,otherEV,debt}=m;
   const earnings = m.method==='pe';
   // The third parameter is operating margin for P/E and acquired EV for sum-of-parts.
-  const eps=(revenue,margin=m.margin)=>revenue*margin*(1-m.tax)/m.shares28;
+  const {interest=0,investments=0}=m;
+  const eps=(revenue,margin=m.margin)=>(revenue*margin-interest)*(1-m.tax)/m.shares28;
   const price = earnings
-    ? (revenue,pe,margin)=>eps(revenue,margin)*pe
+    ? (revenue,pe,margin,value=investments)=>eps(revenue,margin)*pe+value/m.shares28
     : (sales,multiple,other=otherEV)=>(sales*multiple+other-debt)/shares27;
-  const requiredMultiple = target => earnings ? target/eps(sales28) : (target*shares27+debt-otherEV)/sales28;
-  const requiredRevenue = target => earnings ? target*m.shares28/(m.margin*(1-m.tax)*m.base) : (target*shares27+debt-otherEV)/m.base;
+  const requiredMultiple = target => earnings ? (target-investments/m.shares28)/eps(sales28) : (target*shares27+debt-otherEV)/sales28;
+  const requiredRevenue = target => earnings ? ((target*m.shares28-investments)/((1-m.tax)*m.base)+interest)/m.margin : (target*shares27+debt-otherEV)/m.base;
   // Roll the market forecast forward using consensus in both years.
   const flatMultiple=earnings ? close/m.consensusEPS27 : (close*sharesNow+debt-otherEV)/sales27;
   const flat=earnings ? m.consensusEPS28*flatMultiple : price(sales28,flatMultiple);
@@ -69,6 +73,12 @@ export function valuationBand({low, base, high, close}) {
 export function formulaRules(en) {
   const t = (zh, english) => en ? english : zh;
   return {
+    amznPrice: ['P[2027] = ((R[AWS] × m[AWS] + R[other] × m[other] − I) × (1 − t) × PE + V) ÷ N',
+      t('2028 年各业务营收 R 乘以各自营业利润率 m，相加后扣除净利息 I。税后利润乘以远期市盈率，加上折价后的投资价值 V，再除以稀释股数 N。','Sum 2028 segment sales times margins, deduct net interest I, tax the earnings and apply the forward P/E. Add discounted holdings V and divide by diluted shares N.')],
+    amznEPS: ['EPS = (EBIT − I) × (1 − t) ÷ N',t('营业利润减去净利息支出 I，扣税后除以稀释股数。剔除投资重估收益。','Deduct net interest I from operating profit, apply tax and divide by diluted shares. Exclude investment revaluations.')],
+    holdingValue: ['V[per share] = ∑ᵢ (Vᵢ × dᵢ) ÷ N',t('每项资产参考价值乘以计入比例 d，加总后除以预计稀释股数 N。','Weight each reference value by its inclusion rate d and divide the sum by projected diluted shares N.')],
+    marginImpact: ['ΔV = R × Δm × (1 − t) × PE',t('业务营收乘以利润率变化，扣税后乘以远期市盈率，得到股权价值的变化。','Multiply segment sales by the margin change, then apply tax and the forward P/E to estimate the change in equity value.')],
+    cloudHurdle: ['m[AWS] = (((P[target] × N − V) ÷ (PE × (1 − t)) + I) − R[other] × m[other]) ÷ R[AWS]',t('从目标市值扣除投资价值，反推所需营业利润，减去非 AWS 利润后除以 AWS 营收。','Remove investment value from target market cap, solve for operating profit, subtract non-AWS profit and divide by AWS sales.')],
     peTarget: ['P[2027] = R[2028] × m × (1 − t) ÷ N[2028] × PE[forward]',
       t('2028 年预计营收 R 乘以营业利润率 m 和税后保留比例 (1 − t)，除以稀释股数 N 得到每股收益，再乘以远期市盈率。','Multiply 2028 sales R by operating margin m and (1 − tax rate t). Divide by diluted shares N and apply the forward P/E.')],
     normalEPS: ['EPS = EBIT × (1 − t) ÷ N',t('营业利润扣除假设税费后除以稀释股数。假设经常性净财务损益约为零。','After-tax operating profit divided by diluted shares, assuming recurring net financial income near zero.')],
