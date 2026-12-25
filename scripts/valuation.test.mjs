@@ -149,3 +149,25 @@ test('MCD separates system sales, corporate revenue, operating earnings and divi
     }
   }
 });
+
+test('MSFT separates calendar core earnings, OpenAI and cash dividends',()=>{
+  const c=calculate(coverage.find(([ticker])=>ticker==='MSFT'));
+  assert.deepEqual([c.low,c.base,c.high,c.flat,c.entry,c.totalEntry,c.price(516.5,21,.45,0)].map(n=>n.toFixed(2)),
+    ['336.31','535.24','754.90','573.16','465.43','468.84','515.11']);
+  assert.equal((100*c.ret).toFixed(1),'14.7');
+  assert.equal((100*c.totalRet).toFixed(1),'15.5');
+  assert.equal(valuationBand(c).side,'bear');
+  for(const r of [0,.15,.30]) {
+    const target=c.close*(1+r);
+    assert.ok(Math.abs(c.price(c.requiredRevenue(target),c.m.base)-target)<1e-8);
+    assert.ok(Math.abs(c.price(c.m.sales28,c.requiredMultiple(target))-target)<1e-8);
+  }
+  for(const en of [false,true]) {
+    const {sections}=research(en).MSFT;
+    assert.equal(sections.length,20);
+    for(const block of sections.flatMap(s=>s.body)){
+      if(block.table) assert.ok(block.table.every(row=>row.length===block.table[0].length && row.every(v=>typeof v==='string')));
+      if(block.formula) assert.ok(formulaRules(en)[block.rule]);
+    }
+  }
+});

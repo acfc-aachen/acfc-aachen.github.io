@@ -1,3 +1,4 @@
+import { msftReport } from './msft.mjs';
 import { mcdReport } from './mcd.mjs';
 import { amazonReport } from './amazon.mjs';
 import { alphabetReport } from './alphabet.mjs';
@@ -303,6 +304,6 @@ export function research(en) {
     shares:[t('股本变化','Share count'),'https://stockanalysis.com/stocks/rklb/statistics/'],
     rHistory:[t('历年市销率','Historical P/S'),'https://stockanalysis.com/stocks/rklb/financials/ratios/']
   };
-  const google=alphabetReport(en), amazon=amazonReport(en), mcd=mcdReport(en);
-  return { ...(en ? english : excerpts), GOOGL:google.report, AMZN:amazon.report, MCD:mcd.report, references:{...references,...google.references,...amazon.references,...mcd.references} };
+  const google=alphabetReport(en), amazon=amazonReport(en), mcd=mcdReport(en), msft=msftReport(en);
+  return { ...(en ? english : excerpts), GOOGL:google.report, AMZN:amazon.report, MCD:mcd.report, MSFT:msft.report, references:{...references,...google.references,...amazon.references,...mcd.references,...msft.references} };
 }

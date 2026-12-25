@@ -12,22 +12,48 @@ export function mcdLab(c,{t,money,pct,tone,sales,equation,units}) {
     ['mult',t('远期市盈率','Forward P/E'),14,30,.5,base.pe,x=>x+'×'],
     ['dividend',t('持有期每股股息','Dividends per share'),0,12,.01,m.dividend,money]
   ];
+  const note=t('固定直营收入 67 亿美元、直营利润率 15%、其他净收益 3.6 亿美元、利息 17 亿美元、税率 22% 及稀释股数 6.95 亿股。调整股息只影响含息回报和含息参考价，不影响目标股价。','Direct sales $6.7B, direct margin 15%, net other income $360M, interest $1.7B, tax 22% and diluted shares 695M stay fixed. Dividends change total return and the dividend-inclusive entry, leaving the price target unchanged.');
+  const model=([system,k,f,g,pe])=>restaurantEconomics({...base,system,take:k/100,franchiseMargin:f/100,admin:g/100,pe});
+  return dividendLab({fields,model,substitution,note,close,t,money,pct,tone,equation,units,rule:'mcdPrice',base});
+}
+
+export function msftLab(c,{t,money,pct,tone,sales,equation,units}) {
+  const {m,close}=c, amount=x=>String(+(x*t(10,1)).toFixed(5));
+  const fields=[
+    ['rev',t('2028 自然年营收','CY2028 sales'),350,700,.5,m.sales28,sales],
+    ['margin',t('营业利润率','Operating margin'),35,55,.1,m.margin*100,x=>x+'%'],
+    ['cost',t('营业外净支出','Net nonoperating cost'),0,12,.5,m.interest,sales],
+    ['holdings',t('OpenAI 股权计入比例','OpenAI stake included'),0,100,1,m.investments/m.stakeReference*100,x=>x+'% · '+money(m.stakeReference*x/100/m.shares28)+t(' / 股',' / share')],
+    ['mult',t('主营远期市盈率','Forward operating P/E'),12,35,.5,m.base,x=>x+'×'],
+    ['dividend',t('持有期每股股息','Dividends per share'),0,8,.01,m.dividend,money]
+  ];
+  function model([sales,margin,cost,weight,pe]){
+    const stake=m.stakeReference*weight/100;
+    return {sales,margin,cost,stake,pe,price:c.price(sales,pe,margin/100,stake,cost)};
+  }
+  const base=model(fields.map(f=>f[5]));
+  const substitution=(s=base)=>'P₂₀₂₇ = (('+amount(s.sales)+' × '+s.margin+'% − '+amount(s.cost)+') × 80% × '+s.pe+' + '+amount(s.stake)+') ÷ '+amount(m.shares28)+' ≈ '+money(s.price);
+  const note=t('税率 20%，稀释股数 74.5 亿股。100% 对应 3,000 亿美元的参考持股价值。设为 0% 可单看主营估值。股息仅影响含息回报和含息参考价。','Tax is 20% and diluted shares are 7.45B. A 100% weight includes the full $300B stake estimate. Set it to zero to isolate operations. Dividends only affect total return and the dividend-inclusive entry.');
+  return dividendLab({fields,model,substitution,note,close,t,money,pct,tone,equation,units,rule:'msftPrice',base});
+}
+
+function dividendLab({fields,model,substitution,note,close,t,money,pct,tone,equation,units,rule,base}){
   const controls=fields.map(([id,label,min,max,step,v])=>
     `<label for="${id}">${label} <output id="${id}Value" for="${id}"></output></label>
     <input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${v}">`).join('');
-  const html=controls+equation('mcdPrice',substitution(base),units)+
-    '<div class="result" aria-live="polite"></div><p>'+t('固定直营收入 67 亿美元、直营利润率 15%、其他净收益 3.6 亿美元、利息 17 亿美元、税率 22% 及稀释股数 6.95 亿股。调整股息只影响含息回报和含息参考价，不影响目标股价。','Direct sales $6.7B, direct margin 15%, net other income $360M, interest $1.7B, tax 22% and diluted shares 695M stay fixed. Dividends change total return and the dividend-inclusive entry, leaving the price target unchanged.')+'</p>';
+  const html=controls+equation(rule,substitution(base),units)+
+    '<div class="result" aria-live="polite"></div><p>'+note+'</p>';
   function bind(panel) {
     const sliders=fields.map(([id])=>panel.querySelector('#'+id));
     const metric=(label,value,style='')=>`<span class="${style}"><small>${label}</small>${value}</span>`;
     function update(){
-      const [system,k,f,g,pe,dps]=sliders.map((input,i)=>{
+      const values=sliders.map((input,i)=>{
         const value=Number(input.value),label=fields[i][6](value);
         panel.querySelector('#'+input.id+'Value').textContent=label;
         input.setAttribute('aria-valuetext',label);
         return value;
       });
-      const s=restaurantEconomics({...base,system,take:k/100,franchiseMargin:f/100,admin:g/100,pe});
+      const s=model(values), dps=values.at(-1);
       const r=s.price/close-1,total=(s.price+dps)/close-1;
       panel.querySelector('.substitution').textContent=substitution(s);
       panel.querySelector('.result').innerHTML=

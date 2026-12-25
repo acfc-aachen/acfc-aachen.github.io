@@ -12,6 +12,13 @@ export const coverage = [
   ['MCD',"McDonald’s",287.03], ['KO','Coca-Cola',94.07]
 ];
 export const models = {
+  MSFT: {
+    method:'pe', sales27:434.5, sales28:516.5, margin:.45, interest:4, investments:150,
+    tax:.20, shares28:7.45, dividend:3.92, stakeReference:300,
+    // Calendar-year sales, P/E, margin, OpenAI value, recurring net expense.
+    low:[455,17,.41,50,6], base:21, high:[565,25,.48,240,2],
+    consensusEPS27:(19.96+24.15)/2, consensusEPS28:(24.15+30.03)/2
+  },
   MCD:mcdModel,
   AMZN: amazonModel(coverage.find(([ticker])=>ticker==='ANT')[2]),
   GOOGL: {
@@ -45,9 +52,9 @@ export function calculate([symbol,name,close]) {
   const earnings = m.method==='pe';
   // The third parameter is operating margin for P/E and acquired EV for sum-of-parts.
   const {interest=0,investments=0}=m;
-  const eps=(revenue,margin=m.margin)=>(revenue*margin-interest)*(1-m.tax)/m.shares28;
+  const eps=(revenue,margin=m.margin,cost=interest)=>(revenue*margin-cost)*(1-m.tax)/m.shares28;
   const price = earnings
-    ? (revenue,pe,margin,value=investments)=>eps(revenue,margin)*pe+value/m.shares28
+    ? (revenue,pe,margin,value=investments,cost=interest)=>eps(revenue,margin,cost)*pe+value/m.shares28
     : (sales,multiple,other=otherEV)=>(sales*multiple+other-debt)/shares27;
   const requiredMultiple = target => earnings ? (target-investments/m.shares28)/eps(sales28) : (target*shares27+debt-otherEV)/sales28;
   const requiredRevenue = target => earnings ? ((target*m.shares28-investments)/((1-m.tax)*m.base)+interest)/m.margin : (target*shares27+debt-otherEV)/m.base;
@@ -56,6 +63,7 @@ export function calculate([symbol,name,close]) {
   const flat=earnings ? m.consensusEPS28*flatMultiple : price(sales28,flatMultiple);
   const base=price(sales28,m.base);
   return {symbol,name,close,m,price,requiredRevenue,requiredMultiple,flatMultiple,base,flat,low:price(...m.low),high:price(...m.high),
+    ...(m.dividend ? {totalRet:(base+m.dividend)/close-1,totalEntry:(base+m.dividend)/1.15} : {}),
     ret:base/close-1, flatRet:flat/close-1, entry:base/1.15,
     hurdle:requiredMultiple(close*1.15)};
 }
@@ -76,6 +84,14 @@ export function valuationBand({low, base, high, close}) {
 export function formulaRules(en) {
   const t = (zh, english) => en ? english : zh;
   return {
+    perSeat:['g[ARPU] = (1 + g[revenue]) ÷ (1 + g[seats]) − 1',t('收入增速与席位增速结合，粗估平均每席收入变化。','Estimate growth in revenue per seat from sales and seat growth.')],
+    seatRevenue:['R = N[paid] × ΔARPU[month] × 12',t('付费席位乘以每月增量收入，再换算为全年。','Multiply paid seats by monthly incremental sales per seat and annualize.')],
+    msftImpact:['ΔP = ΔEBIT × (1 − t) ÷ N × PE',t('把营业利润变动扣税后分摊到每股，再乘以市盈率。','Tax the change in operating profit, divide by diluted shares and apply the P/E.')],
+    rpo12:['R[12m] = RPO × c[12m]',t('商业剩余履约义务乘以未来十二个月预计确认比例。','Apply the expected twelve-month recognition rate to commercial remaining performance obligations.')],
+    msftCalendar:['X[CY] ≈ (X[FY] + X[FY+1]) ÷ 2',t('微软财年截至六月。以相邻两个财年的均值近似自然年数据。','Microsoft’s fiscal year ends in June. Average adjacent fiscal years to approximate each calendar year.')],
+    msftEPS:['EPS[core] = (R × m − C) × (1 − t) ÷ N',t('营收 R 乘营业利润率 m，扣除经常性营业外净支出 C，按税率 t 纳税，再除以稀释股数 N。剔除投资损益。','Deduct recurring net nonoperating expense C from sales R times operating margin m. Apply tax t and divide by diluted shares N. Exclude investment gains and losses.')],
+    msftPrice:['P[2027] = ((R[2028] × m − C) × (1 − t) × PE + V[OpenAI]) ÷ N',t('用自然年 2028 年营业利润减经常性营业外净支出 C，对税后利润应用远期市盈率，加上折价后的 OpenAI 股权价值 V，再除以稀释股数 N。','Deduct recurring net expense C from calendar 2028 operating income and apply forward P/E to after-tax earnings. Add the discounted OpenAI stake V and divide by diluted shares N.')],
+    msftHurdle:['m = ((P[target] × N − V[OpenAI]) ÷ (PE × (1 − t)) + C) ÷ R[2028]',t('目标市值减去计入的 OpenAI 价值，倒推所需税前利润，加回营业外净支出，除以预计营收。','Subtract the stake from target market cap. Solve for pretax income, add recurring net expense and divide by sales.')],
     storeGrowth:['1 + g[sales] = (1 + g[traffic]) × (1 + g[ticket])',t('同店销售额由客流量和客单价共同决定。','Same-store sales reflect both transactions and average spend per order.')],
     shareOf:['w = X ÷ Y',t('分项金额 X 除以可比总额 Y。','Divide a component X by the relevant total Y.')],
     fcfYield:['Y[FCF] = FCF ÷ V[equity]',t('自由现金流除以收盘时的股票总市值。','Free cash flow divided by the equity market value at the close.')],
