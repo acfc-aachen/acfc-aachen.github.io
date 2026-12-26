@@ -1,3 +1,4 @@
+import { berkshireModel, calculateBerkshire } from './berkshire-model.mjs';
 import { anthropicModel, calculateAnthropic } from './anthropic-model.mjs';
 import { spacexModel, calculateSpacex } from './spacex-model.mjs';
 import { intelModel, calculateIntel } from './intel-model.mjs';
@@ -31,6 +32,7 @@ export const models = {
   KO:koModel,
   AAPL:appleModel,
   NVDA:nvModel,
+  'BRK.B':berkshireModel,
   ANT:anthropicModel,
   SPCX:spacexModel,
   INTC:intelModel,
@@ -62,6 +64,7 @@ export const models = {
 };
 export function calculate([symbol,name,close]) {
   const m=models[symbol];
+  if (m===berkshireModel) return calculateBerkshire([symbol,name,close]);
   if (m===anthropicModel) return calculateAnthropic([symbol,name,close]);
   if (m===spacexModel) return calculateSpacex([symbol,name,close]);
   if (m===intelModel) return calculateIntel([symbol,name,close]);
@@ -108,6 +111,7 @@ export function valuationBand({low, base, high, close}) {
 export function formulaRules(en) {
   const t = (zh, english) => en ? english : zh;
   return {
+    brkTarget:['P[2027] = {V[Financial] + V[Float] + ∑[i] NI[i,2028] M[i] − V[HQ]|N[2027]}',t('净金融资产加浮存金融资优势和四项业务的股权价值，减总部成本现值，再除以 B 类等效股数。','Add net financial assets, the funding advantage and four operating businesses. Deduct headquarters costs and divide by equivalent Class B shares.')],
     antTarget:['P[2027] = {EV[2027] + NetCash[2027]|Shares[2027]}',t('企业价值为四年自由现金流和终值的折现之和。加上净现金，再除以经济稀释股数。','Discount four years of free cash flow and the terminal value. Add net cash and divide by diluted shares.')],
     spcxTarget:['P[2027] = {EV[Space] + EV[Connectivity] + EV[SI] − NetDebt[2027]|Shares[2027]}',t('三个部门的企业价值之和减去净债务，再除以经济稀释股数。','Subtract net debt from the three segment values and divide by diluted shares.')],
     intelTarget:['P[2027] = (EBIT[2028] × (1 − T) − NCI) ÷ N × PE',t('按 2028 年营业利润计算税后利润，扣除少数股东利润，除以稀释股数，再乘以市盈率。净融资损益假设为零。','Apply tax to 2028 operating profit, deduct noncontrolling interests and divide by diluted shares. Multiply EPS by the assumed P/E. Net financing income is zero.')],

@@ -1,3 +1,4 @@
+import {berkshireCase,berkshireRequired} from '../src/data/berkshire-model.mjs';
 import {anthropicCase,anthropicRequired,anthropicDCF} from '../src/data/anthropic-model.mjs';
 import {spacexCase,spacexRequired} from '../src/data/spacex-model.mjs';
 import {math} from '../src/scripts/math.mjs';
@@ -18,7 +19,8 @@ test('Coverage lists unique tickers with prices, and only modeled companies have
     if (!stock.m) assert.equal(stock.base, undefined);
     else {
       assert.ok(stock.low < stock.base && stock.base < stock.high);
-      const target=stock.m.method==='anthropic'?anthropicCase({margin:stock.hurdle}).price:
+      const target=stock.m.method==='berkshire'?berkshireCase({industrialPE:stock.hurdle}).price:
+        stock.m.method==='anthropic'?anthropicCase({margin:stock.hurdle}).price:
         stock.m.method==='spacex'?spacexCase({rate:stock.hurdle}).price:
         stock.m.method==='intel'?intelCase({multiple:stock.hurdle}).price:
         stock.m.method==='tesla'?teslaCase({fleet:stock.hurdle}).price:stock.price(stock.m.sales28,stock.hurdle);
@@ -405,4 +407,26 @@ test('ANT reconciles the discounted cases, reverse valuation and both sensitivit
   }
   checkGrid(37,(i,j)=>anthropicCase({revenue:[180,210,230.208,251.232,280,320][i],margin:(20+5*j)/100}).price);
   checkGrid(43,(i,j)=>anthropicDCF((12+3*i)/100,(10+j)/100).price);
+});
+
+test('BRK.B prices, book multiple, reverse valuation and dated report reconcile',()=>{
+  const c=calculate(coverage.find(row=>row[0]==='BRK.B'));
+  assert.deepEqual([c.low,c.base,c.high,c.flat,c.entry,c.base/1.09,c.book].map(x=>x.toFixed(2)),
+    ['417.11','565.75','694.53','648.22','491.96','519.04','394.47']);
+  assert.equal(valuationBand(c).side,'bull');
+  for(const target of [c.close,c.close*1.15,c.close*1.30]){
+    const x=berkshireRequired(target);
+    for(const k of ['industrialPE','portfolioReturn'])assert.ok(Math.abs(berkshireCase({[k]:x[k]}).price-target)<1e-8);
+    assert.ok(Math.abs(x.pb*c.book-target)<1e-8);
+  }
+  const {sections}=research(false)['BRK.B'], blocks=sections.flatMap(s=>s.body);
+  assert.equal(sections.length,52);
+  assert.equal(blocks.filter(b=>b.table).length,58);
+  const expressions=blocks.flatMap(b=>b.math||[]);
+  assert.equal(expressions.length,213);
+  for(const expr of expressions)assert.ok(math(expr).startsWith('<math'),expr);
+  const grid=sections[39].body.find(b=>b.table).table;
+  [-.2,0,.07,.2,.3].forEach((portfolioReturn,i)=>[14,17,20,23].forEach((industrialPE,j)=>{
+    assert.equal(grid[i+1][j+1].replaceAll('**',''),'$'+berkshireCase({portfolioReturn,industrialPE}).price.toFixed(2));
+  }));
 });
