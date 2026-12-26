@@ -1,3 +1,4 @@
+import {anthropicCase,anthropicRequired,anthropicDCF} from '../src/data/anthropic-model.mjs';
 import {spacexCase,spacexRequired} from '../src/data/spacex-model.mjs';
 import {math} from '../src/scripts/math.mjs';
 import {intelCase,intelRequired} from '../src/data/intel-model.mjs';
@@ -17,7 +18,8 @@ test('Coverage lists unique tickers with prices, and only modeled companies have
     if (!stock.m) assert.equal(stock.base, undefined);
     else {
       assert.ok(stock.low < stock.base && stock.base < stock.high);
-      const target=stock.m.method==='spacex'?spacexCase({rate:stock.hurdle}).price:
+      const target=stock.m.method==='anthropic'?anthropicCase({margin:stock.hurdle}).price:
+        stock.m.method==='spacex'?spacexCase({rate:stock.hurdle}).price:
         stock.m.method==='intel'?intelCase({multiple:stock.hurdle}).price:
         stock.m.method==='tesla'?teslaCase({fleet:stock.hurdle}).price:stock.price(stock.m.sales28,stock.hurdle);
       assert.ok(Math.abs(target / stock.close - 1.15) < 1e-8);
@@ -378,4 +380,29 @@ test('Equations use MathML for division, nested fractions, powers and sums',()=>
       for(const b of s.body)all.push(...(b.math||[]),...(b.formula?[b.formula]:[]));
     for(const expr of all)assert.ok(math(expr).startsWith('<math'),expr);
   }
+});
+
+test('ANT reconciles the discounted cases, reverse valuation and both sensitivity tables',()=>{
+  const c=calculate(coverage.find(row=>row[0]==='ANT'));
+  const two=x=>x.toFixed(2);
+  assert.deepEqual([c.low,c.base,c.high,c.entry,c.flat,c.base/1.12].map(two),
+    ['30.54','114.55','253.33','99.60','295.36','102.27']);
+  for(const target of [c.close,c.close*1.15,200,300]){
+    const x=anthropicRequired(target);
+    for(const k of ['revenue','margin','multiple'])assert.ok(Math.abs(anthropicCase({[k]:x[k]}).price-target)<1e-8);
+  }
+  const {sections}=research(false).ANT, blocks=sections.flatMap(s=>s.body);
+  assert.equal(sections.length,52);
+  assert.equal(blocks.filter(b=>b.table).length,61);
+  const lines=blocks.flatMap(b=>b.math||[]);
+  assert.equal(lines.length,171);
+  for(const line of lines)assert.match(math(line),/^<math/,line);
+  function checkGrid(section,price){
+    const grid=sections[section-1].body.find(b=>b.table).table;
+    for(const [i,row] of grid.slice(1).entries())for(const [j,value] of row.slice(1).entries()){
+      assert.equal('$'+two(price(i,j)),value.replaceAll('*',''),[section,i,j].join('/'));
+    }
+  }
+  checkGrid(37,(i,j)=>anthropicCase({revenue:[180,210,230.208,251.232,280,320][i],margin:(20+5*j)/100}).price);
+  checkGrid(43,(i,j)=>anthropicDCF((12+3*i)/100,(10+j)/100).price);
 });

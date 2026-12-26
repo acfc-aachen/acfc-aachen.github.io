@@ -1,4 +1,5 @@
 import { math, fitMath } from './math.mjs';
+import { anthropicLab, anthropicReverse } from './anthropic-lab.mjs';
 import { spacexLab, spacexReverse } from './spacex-lab.mjs';
 import { intelLab, intelReverse } from './intel-lab.mjs';
 import { teslaLab, fleetMatrix, fleetReverse } from './tesla-lab.mjs';
@@ -97,7 +98,8 @@ function table(rows){
 const headline=c=>`<div class="companyline"><h2>${c.name} <small>${c.symbol}</small></h2>
   <a href="${history(c.symbol)}" target="_blank" rel="noopener noreferrer">${money(c.close)} ↗</a></div>`;
 const inline = text => text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
-  .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
+  .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
+  .replace(/\\\(([A-Za-z])(?:_([A-Za-z]))?\\\)/g,(_,v,sub)=>math(v+(sub?'['+sub+']':'')).replace('display="block"','display="inline"'));
 const rules = formulaRules(en);
 const units = t('金额用亿美元，股数用亿股','USD billions and billions of shares');
 function equation(key, values, note='') {
@@ -145,11 +147,12 @@ function render(){
   }
   const tesla=m.method==='tesla', intel=m.method==='intel';
   const spacex=m.method==='spacex';
-  const customReverse=tesla||intel||spacex;
+  const ant=m.method==='anthropic';
+  const customReverse=tesla||intel||spacex||ant;
   const nv=m.method==='nvda', apple=m.method==='apple';
   const ko=m.method==='normalizedEPS';
   const mcd=m.method==='franchise', pe=m.method==='pe', amazon=c.symbol==='AMZN';
-  const tsm=m.method==='adr', msft=c.symbol==='MSFT', lab=spacex?spacexLab:intel?intelLab:tesla?teslaLab:nv?nvLab:apple?appleLab:ko?koLab:tsm?tsmLab:msft?msftLab:mcd?mcdLab:null;
+  const tsm=m.method==='adr', msft=c.symbol==='MSFT', lab=ant?anthropicLab:spacex?spacexLab:intel?intelLab:tesla?teslaLab:nv?nvLab:apple?appleLab:ko?koLab:tsm?tsmLab:msft?msftLab:mcd?mcdLab:null;
   const modelUnits=ko||apple?t('美元 / 股','USD per share'):tsm?t('金额用亿新台币，股数用亿股','TWD 100M and shares in 100M'):units;
   const formatSales=tsm?x=>t(x.toFixed(2)+' 万亿新台币','NT$'+x.toFixed(2)+'T'):sales;
   const dividendLab=lab?lab(c,{t,money,pct,tone,sales,equation,units:modelUnits}):null;
@@ -168,7 +171,7 @@ function render(){
     nv?t(['股价回报','对应股价','所需 PE','13 倍时所需 FY2029 营收'],['Price return','Exit price','Required P/E','FY2029 sales at 13×']):ko?t(['股价回报','对应股价','所需 PE','23 倍时所需营收'],['Price return','Exit price','Required P/E','Sales at 23×']):tsm?t(['股价回报','对应股价','台股 PE','基准 PE 下所需营收'],['Price return','Exit price','TW P/E','Sales at base P/E']):mcd?t(['股价回报','对应股价','所需 PE','基准 PE 下所需系统销售额'],['Price return','Exit price','P/E','System sales at base P/E']):t(['持有期回报','对应股价','所需倍数','基准倍数下所需营收'],['Return','Price','Multiple','Sales at base multiple']),
     ...[0,0.15,0.30].map(r=>[pct(r),money(c.close*(1+r)),c.requiredMultiple(c.close*(1+r)).toFixed(1)+'×',formatSales(c.requiredRevenue(c.close*(1+r)))])
   ];
-  const rule = spacex ? 'spcxTarget' : intel ? 'intelTarget' : tesla ? 'teslaTarget' : nv ? 'nvTarget' : apple ? 'appleTarget' : ko ? 'koPrice' : tsm ? 'tsPrice' : msft ? 'msftPrice' : mcd ? 'mcdPrice' : amazon ? 'amznPrice' : pe ? 'peTarget' : rocket ? 'parts' : 'equity';
+  const rule = ant ? 'antTarget' : spacex ? 'spcxTarget' : intel ? 'intelTarget' : tesla ? 'teslaTarget' : nv ? 'nvTarget' : apple ? 'appleTarget' : ko ? 'koPrice' : tsm ? 'tsPrice' : msft ? 'msftPrice' : mcd ? 'mcdPrice' : amazon ? 'amznPrice' : pe ? 'peTarget' : rocket ? 'parts' : 'equity';
   const initialSales=amazon?segment.aws:m.sales28;
   const amount = n => String(+(n * (en ? 1 : 10)).toFixed(4));
   function substitution(revenue, multiple, margin=m.margin, parts=segment, value=m.investments) {
@@ -191,7 +194,7 @@ function render(){
       ${en&&report.lead?'<p class="lead">'+report.lead+'</p>':''}
       ${report.intro?.map(block).join('')||''}
       ${report.sections.map(chapter).join('')}
-      ${spacex?spacexReverse(c,{t,money,pct,table}):intel?intelReverse(c,{t,money,pct,table,sales}):tesla?fleetReverse(c,{t,money,pct,table}):`<details class="reverse">
+      ${ant?anthropicReverse(c,{t,money,pct,table,sales}):spacex?spacexReverse(c,{t,money,pct,table}):intel?intelReverse(c,{t,money,pct,table,sales}):tesla?fleetReverse(c,{t,money,pct,table}):`<details class="reverse">
         <summary>${t('不同回报对应的收入与估值倍数','Sales and multiples required for each return')}</summary>
         <p>${t('假设持有到 2027 年底。下表从同一个收盘价出发，分别固定收入或固定倍数，看另一项需要达到多少。最后两列是两条独立路径。','Assume a sale at the end of 2027. The last two columns give alternative paths to each return, holding either forecast sales or the base multiple fixed.')}</p>
         ${nv?`<div class="reverse-rules">
@@ -264,7 +267,7 @@ function render(){
           return `<div class="chart"><span>${label}${mult==null?'':'<small>'+ +mult.toFixed(2)+'×</small>'}</span><div class="track ${tone(r)}" aria-hidden="true"><i style="left:${r<0?50-w:50}%;width:${w}%"></i></div><b>${money(price)}</b><b class="${tone(r)}">${pct(r)}</b></div>`;
         }).join('')}
         ${apple?'<p>'+t('悲观、基准、乐观情景的硬件毛利率分别为 36%、37.5%、39.5%，对应 2028 自然年 EPS 为 $8.96、$10.32、$11.95。下方营收为财年口径。','Hardware margins of 36%, 37.5% and 39.5% imply calendar 2028 EPS of $8.96, $10.32 and $11.95. Sales below are fiscal-year figures.')+'</p>':ko?'<p>'+t('三种情景的 2028 年正常化 EPS 依次为 $3.45、$3.76、$4.00。倍数不变情景使用市场预期 $3.509 和 $3.780。','Normalized 2028 EPS is $3.45, $3.76 and $4.00. The constant multiple case uses consensus EPS of $3.509 and $3.780.')+'</p>':tsm?'<p>'+t('图中倍数均为台股远期 PE。悲观、基准、乐观的 ADR 溢价分别为 0%、5%、8%。倍数不变时沿用收盘汇率、溢价和市场盈利预测。','Multiples refer to Taiwan shares. ADR premiums are 0%, 5% and 8%. The constant case retains closing FX and premium using consensus EPS.')+'</p>':msft?'<p>'+t('悲观、基准、乐观情景的营业利润率依次为 41%、45%、48%。计入的 OpenAI 股权价值分别为 500、1,500、2,400 亿美元。','Bear, base and bull margins are 41%, 45% and 48%. The OpenAI stake contributes $50B, $150B and $240B respectively.')+'</p>':amazon?'<p>'+t('三种情景的 AWS 利润率分别为 31%、36%、39%，非 AWS 为 6%、8%、9%。每股投资价值分别为 $16.64、$33.28、$43.26。','AWS margins are 31%, 36% and 39%. Non-AWS margins are 6%, 8% and 9%. Investments contribute $16.64, $33.28 and $43.26 per share.')+'</p>':pe?'<p>'+t('悲观、基准、乐观情景的营业利润率分别为 29%、33%、36%。倍数不变情景按市场盈利预期计算。','Operating margins are 29%, 33% and 36% in the bear, base and bull cases. Constant P/E uses consensus EPS.')+'</p>':''}
-        ${intel?'<p>'+t('三档情景采用正常化盈利。倍数不变情景使用市场预期的调整后 EPS（2027 年 1.77 美元，2028 年 2.95 美元），单独展示。','The three main cases use normalized earnings. The constant multiple case separately uses consensus adjusted EPS of $1.77 for 2027 and $2.95 for 2028.')+'</p>':(tesla||spacex)?'<p>'+t('前三档使用分部估值。倍数不变情景将 2027 年预期市盈率用于 2028 年市场预期 EPS，不纳入左栏价格区间。','The three main cases use a sum of the parts. The separate constant-P/E case applies the 2027 multiple to consensus 2028 EPS and sits outside the sidebar range.')+'</p>'+(tesla?'<div id="fleet-breakdown"></div>':''):`<p>${mcd?t('中线为零回报。悲观与乐观情景的全系统销售额分别为 ','The centre line is zero return. Bear and bull systemwide sales are '):t('中线为零回报。悲观与乐观情景的营收假设分别为 ','The centre line is zero return. Bear and bull sales are ')}${formatSales(m.low[0])} / ${formatSales(m.high[0])}${rocket?t('（原有业务）',' (legacy business)'):''}${t('。','.')}</p>`}
+        ${intel?'<p>'+t('三档情景采用正常化盈利。倍数不变情景使用市场预期的调整后 EPS（2027 年 1.77 美元，2028 年 2.95 美元），单独展示。','The three main cases use normalized earnings. The constant multiple case separately uses consensus adjusted EPS of $1.77 for 2027 and $2.95 for 2028.')+'</p>':ant?'<p>'+t('前三档按现金流与终值折现。倍数不变情景使用市场营收预测，假设远期市销率和股数不变，单独展示。','The three main cases discount cash flows and terminal value. The separate constant-P/S case uses consensus revenue and unchanged shares.')+'</p>':(tesla||spacex)?'<p>'+t('前三档使用分部估值。倍数不变情景将 2027 年预期市盈率用于 2028 年市场预期 EPS，不纳入左栏价格区间。','The three main cases use a sum of the parts. The separate constant-P/E case applies the 2027 multiple to consensus 2028 EPS and sits outside the sidebar range.')+'</p>'+(tesla?'<div id="fleet-breakdown"></div>':''):`<p>${mcd?t('中线为零回报。悲观与乐观情景的全系统销售额分别为 ','The centre line is zero return. Bear and bull systemwide sales are '):t('中线为零回报。悲观与乐观情景的营收假设分别为 ','The centre line is zero return. Bear and bull sales are ')}${formatSales(m.low[0])} / ${formatSales(m.high[0])}${rocket?t('（原有业务）',' (legacy business)'):''}${t('。','.')}</p>`}
       </section>
       <section class="panel lab">
         <div class="top"><h3>${t('调整假设','Test assumptions')}</h3><button type="button" id="reset">${t('恢复基准','Reset')}</button></div>

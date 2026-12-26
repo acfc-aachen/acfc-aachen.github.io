@@ -1,3 +1,4 @@
+import { anthropicModel, calculateAnthropic } from './anthropic-model.mjs';
 import { spacexModel, calculateSpacex } from './spacex-model.mjs';
 import { intelModel, calculateIntel } from './intel-model.mjs';
 import { teslaModel, calculateTesla } from './tesla-model.mjs';
@@ -30,6 +31,7 @@ export const models = {
   KO:koModel,
   AAPL:appleModel,
   NVDA:nvModel,
+  ANT:anthropicModel,
   SPCX:spacexModel,
   INTC:intelModel,
   TSLA:teslaModel,
@@ -60,6 +62,7 @@ export const models = {
 };
 export function calculate([symbol,name,close]) {
   const m=models[symbol];
+  if (m===anthropicModel) return calculateAnthropic([symbol,name,close]);
   if (m===spacexModel) return calculateSpacex([symbol,name,close]);
   if (m===intelModel) return calculateIntel([symbol,name,close]);
   if (m===teslaModel) return calculateTesla([symbol,name,close]);
@@ -105,6 +108,7 @@ export function valuationBand({low, base, high, close}) {
 export function formulaRules(en) {
   const t = (zh, english) => en ? english : zh;
   return {
+    antTarget:['P[2027] = {EV[2027] + NetCash[2027]|Shares[2027]}',t('企业价值为四年自由现金流和终值的折现之和。加上净现金，再除以经济稀释股数。','Discount four years of free cash flow and the terminal value. Add net cash and divide by diluted shares.')],
     spcxTarget:['P[2027] = {EV[Space] + EV[Connectivity] + EV[SI] − NetDebt[2027]|Shares[2027]}',t('三个部门的企业价值之和减去净债务，再除以经济稀释股数。','Subtract net debt from the three segment values and divide by diluted shares.')],
     intelTarget:['P[2027] = (EBIT[2028] × (1 − T) − NCI) ÷ N × PE',t('按 2028 年营业利润计算税后利润，扣除少数股东利润，除以稀释股数，再乘以市盈率。净融资损益假设为零。','Apply tax to 2028 operating profit, deduct noncontrolling interests and divide by diluted shares. Multiply EPS by the assumed P/E. Net financing income is zero.')],
     teslaTarget:['P[2027] = (V[Auto] + V[Energy] + V[Services] + V[FSD] + V[Robotaxi] + V[Optimus] + NC) ÷ N',t('先汇总各项业务价值和净金融资产，再除以稀释股数。Robotaxi 和 Optimus 均已折现至 2027 年底。','Sum the businesses and net financial assets, then divide by diluted shares. Both new businesses are discounted to December 2027.')],

@@ -10,7 +10,7 @@ const separator=/^[=≈≠→≥≤<>+−·；，：,;:]$/;
 function atom(s) {
   if(s==='G̅W̅') return '<mover accent="true"><mi>GW</mi><mo>¯</mo></mover>';
   if(/^\$?\d/.test(s)) return '<mn>'+s+'</mn>';
-  if(/^[A-Za-zΔσε∂∞]/.test(s)) return '<mi>'+escape(s)+'</mi>';
+  if(/^[A-Za-zΔσεη∂∞]/.test(s)) return '<mi>'+escape(s)+'</mi>';
   if(/^[\u3400-\u9fff]/.test(s)) return '<mtext>'+escape(s)+'</mtext>';
   if(s==='$'||s==='%') return '<mo lspace="0" rspace="0">'+s+'</mo>';
   return op(s);
@@ -94,7 +94,10 @@ function wrapSum(node,limit) {
     }
     const splitProduct=el.localName==='mo' && el.textContent==='×'
       && used+next+width(elements[i+1]||el)+5>limit*.98;
-    if(i>0 && used>0 && (splitProduct || (isBreak(el) && used+next>limit*.94))){
+    // Adjacent parenthesized growth factors are an implicit product.
+    const splitFactor=el.localName==='mrow' && el.firstElementChild?.textContent==='('
+      && elements[i-1]?.lastElementChild?.textContent===')' && used+next>limit*.94;
+    if(i>0 && used>0 && (splitFactor || splitProduct || (isBreak(el) && used+next>limit*.94))){
       lines.push([]);
       used=0;
     }
