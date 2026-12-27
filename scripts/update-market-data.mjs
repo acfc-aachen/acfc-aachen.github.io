@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { sentiment, toIso, jsonStatSeries, qqqCalendar, indexComparison, eurUsdSeries, goldDebtSeries } from './market-series.mjs';
+import { closes, basket, series } from './zbt.mjs';
 import { calculateBreadth } from './breadth.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -202,6 +203,77 @@ const fetchGoldDebtRatio = async () => {
 
 const fetchEurUsd = async () => eurUsdSeries(await fetchYahooChart('EURUSD=X', '2y'), fetchedAt);
 
+// Reuse the constituent charts already downloaded for Market Watch.
+const zbtPrices=new Map();
+const normalize=s=>s.trim().replaceAll('.','-');
+const memberChart=async symbol=>{
+  const c=await fetchYahooChart(symbol,{start:Date.parse('2023-06-26')});
+  zbtPrices.set(normalize(symbol),closes(c));
+  return c;
+};
+async function pool(items,n,job){
+  let next=0;
+  await Promise.all(Array.from({length:n},async()=>{
+    while(next<items.length) await job(items[next++]);
+  }));
+}
+async function refreshZbt() {
+  const prior=previous.zbt ?? {};
+  const all=closes(await fetchYahooChart('^GSPC',{start:Date.parse('1960-01-01')}));
+  const [day,clock]=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',dateStyle:'short',timeStyle:'short'}).format(new Date(fetchedAt)).split(' ');
+  const dates=[...all.keys()].sort().filter(d=>d<day || (d===day && clock>='16:30'));
+  if(dates.length<600) throw Error('Insufficient S&P 500 trading calendar');
+  const qqq=closes(await fetchYahooChart('QQQ',{start:Date.parse('1999-03-01')}));
+  const last=dates.at(-1),start='2023-07';
+  const months=[...new Set(dates.filter(d=>d>=start).map(d=>d.slice(0,7)))];
+  const result={through:last,fetchedAt};
+  function save(key,rows){
+    try{
+      const data=series(rows,dates,all,qqq);
+      if(prior[key]?.latest?.date>data.latest.date) throw Error('Older than cached data');
+      result[key]=data;
+      const p=data.latest;
+      console.log('ZBT',key,data.first,p.date,p.value,p.up,p.down,p.covered,p.total,p.remaining,data.observations,'sessions',data.events.length,'thrusts');
+      console.log('ZBT events',key,JSON.stringify(data.events));
+    } catch(e) {
+      console.warn('ZBT',key,errorText(e));
+      if(prior[key]) result[key]={...prior[key],stale:true};
+    }
+  }
+  try{
+    const {stdout}=await execFileAsync(process.env.PYTHON_BIN||'python3',[path.join(root,'scripts/read-nyse.py')],{timeout:45000,maxBuffer:3000000});
+    const nyse=JSON.parse(stdout);
+    console.log('ZBT NYSE workbook',Object.keys(nyse).length,'sessions',Object.keys(nyse).sort()[0],Object.keys(nyse).sort().at(-1));
+    save('nyse',dates.map(date=>nyse[date]?{date,up:nyse[date][0],down:nyse[date][1]}:null));
+  }catch(e){
+    console.warn('ZBT NYSE',errorText(e).slice(-600));
+    if(prior.nyse) result.nyse={...prior.nyse,stale:true};
+  }
+  // yfiua publishes index lists on the first of each month. Never apply
+  // a later list to earlier dates or substitute today's constituents.
+  const lists={sp500:{},nasdaq100:{}};
+  const keys=Object.keys(lists);
+  const missing=[];
+  await pool(keys.flatMap(k=>months.map(m=>[k,m])),5,async([k,m])=>{
+    if(prior.lists?.[k]?.[m]?.length){lists[k][m]=prior.lists[k][m];return;}
+    try{
+      const file=m.replace('-','/')+'/constituents-'+k+'.json';
+      const url='https://raw.githubusercontent.com/yfiua/index-constituents/main/docs/'+file;
+      const items=await requestJson(url);
+      const names=[...new Set(items.map(item=>normalize(item.Symbol)).filter(s=>/^[A-Z0-9-]{1,10}$/.test(s)))];
+      if(k==='sp500' ? names.length<490||names.length>515 : names.length<97||names.length>107) throw Error('Unexpected membership size '+names.length);
+      lists[k][m]=names;
+    }catch(e){missing.push([k,m,errorText(e)]);}
+  });
+  if(missing.length) console.warn('ZBT missing monthly lists',missing.length,JSON.stringify(missing.slice(0,5)));
+  const extra=[...new Set(keys.flatMap(k=>Object.values(lists[k]).flat()))].filter(s=>!zbtPrices.has(s));
+  await pool(extra,7,async symbol=>{try{await memberChart(symbol);}catch{}});
+  console.log('ZBT membership coverage',months.length,Object.keys(lists.sp500).length,Object.keys(lists.nasdaq100).length,zbtPrices.size,'tickers');
+  for(const key of keys) save(key,basket(dates,lists[key],zbtPrices));
+  result.lists=lists;
+  return result;
+}
+
 const fetchBreadth = async () => {
   const symbols = await fetchConstituents();
   const charts = [];
@@ -210,7 +282,7 @@ const fetchBreadth = async () => {
     while (cursor < symbols.length) {
       const index = cursor;
       cursor += 1;
-      try { charts.push(await fetchYahooChart(symbols[index])); } catch {}
+      try { charts.push(await memberChart(symbols[index])); } catch {}
     }
   });
   await Promise.all(workers);
@@ -312,4 +384,10 @@ try {
   console.warn(`AI debt monitor unavailable; preserved fallback: ${aiDebt.lastError}`);
 }
 
-await fs.writeFile(outputPath, `${JSON.stringify({ version: 2, generatedAt: fetchedAt, cnn, macro, shillerCape, breadth, goldDebt, eurUsd, qqq, indexYtd, aiDebt }, null, 2)}\n`, 'utf8');
+let zbt;
+try { zbt=await refreshZbt(); }
+catch(e){
+  console.warn('ZBT refresh unavailable',errorText(e));
+  if(previous.zbt) zbt={...previous.zbt,stale:true};
+}
+await fs.writeFile(outputPath, `${JSON.stringify({ version: 2, generatedAt: fetchedAt, cnn, macro, shillerCape, breadth, zbt, goldDebt, eurUsd, qqq, indexYtd, aiDebt }, null, 2)}\n`, 'utf8');
