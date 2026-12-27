@@ -1,5 +1,6 @@
 ---
 import '../styles/avi.css';
+import AviComparison from './AviComparison.astro';
 import data from '../data/avi.json';
 import {model,profile,rating,matches} from '../scripts/avi.mjs';
 const en=Astro.props.lang==='en';
@@ -67,6 +68,7 @@ const groups=[['all',t('全部公司','All companies')],['pe',t('PE 低于中位
     <p>{t('达到分界点时进入右侧一档。以十年、九项分组和 90 天修订为基准。分数是加权结果，不能当作低估百分比或历史百分位。','Each threshold starts a new band. The baseline uses ten years, grouped weights and 90-day revisions. The score measures relative valuation on a weighted scale. It does not measure a percentage discount.')}</p>
   </details>
 </section>
+<AviComparison en={en}/>
 <section class="panel">
   <small>01　/　LOOKBACK</small><h2>{t('不同历史窗口下的估值','Valuation by lookback window')}</h2>
   <p>{t('基准方案下，近十年看偏低估，拉长到二十年接近合理。改变窗口只重算两项指数分位。','Under baseline weights QQQ looks moderately undervalued over ten years and fairly valued over twenty. Changing the window affects only the two index ranks.')}</p>

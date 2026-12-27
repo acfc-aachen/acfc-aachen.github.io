@@ -1,0 +1,156 @@
+---
+import market from '../data/market-watch.json';
+import data from '../data/avi.json';
+import history from '../data/avi-history.json';
+import {model} from '../scripts/avi.mjs';
+import {compareDays, chartWindow} from '../scripts/avi-comparison.mjs';
+const {en}=Astro.props;
+const t=(zh:string,english:string)=>en?english:zh;
+const rows=compareDays(market.cnn,history,data.asOf,model(data).value);
+const chart=chartWindow(rows,365);
+const last=chart.pts.at(-1);
+const show=(n:number|null)=>n==null?'—':n.toFixed(1);
+const paired=rows.filter(r=>r.pe!=null).length;
+const actual=rows.filter(r=>r.avi!=null);
+---
+<section class="panel overlay" id="sentiment" data-points={JSON.stringify(rows)}>
+  <div class="cmp-head"><div><small>SENTIMENT　/　VALUATION</small>
+    <h2>{t('CNN 恐慌与贪婪指数 × QQQ AVI','CNN Fear & Greed vs. QQQ AVI')}</h2></div>
+    <div class="cmp-period" role="group" aria-label={t('图表时间范围','Chart range')}>
+      {[[30,'1M'],[90,'3M'],[180,'6M'],[365,'1Y']].map(([n,l])=>
+        <button type="button" data-days={n} aria-pressed={n===365}>{l}</button>)}
+    </div>
+  </div>
+  <p>{t('同一刻度下，CNN 越高代表市场越贪婪，AVI 越高代表 QQQ 估值越贵。','Higher CNN scores indicate greater market greed. Higher AVI scores indicate a more expensive QQQ.')}</p>
+  <div class="cmp-readout" aria-live="off">
+    <time data-at>{last.date}</time>
+    <div><i class="swatch cnn-line"></i>{t('CNN 情绪','CNN sentiment')}<b data-reading="cnn">{show(last.cnn)}</b></div>
+    <div><i class="swatch avi-dot"></i>{t('九项 AVI','Full AVI')}<b data-reading="avi">{show(last.avi)}</b></div>
+    <div data-pe><i class="swatch pe-line"></i>{t('两项 PE 参考','P/E reference')}<b data-reading="pe">{show(last.pe)}</b></div>
+  </div>
+  <div class="cmp-frame">
+    <div class="cmp-plot" role="slider" tabindex="0" aria-label={t('对比日期，使用左右方向键移动','Comparison date. Use the left and right arrow keys')} aria-valuemin="0" aria-valuemax={rows.length-1} aria-valuenow={rows.length-1}>
+      {[100,75,50,25,0].map(v=><div class="cmp-grid" style={'top:'+(100-v)+'%'}><span>{v}</span></div>)}
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <path data-line="cnn" d={chart.cnnPath} stroke="#b65d15" />
+        <path data-line="pe" data-pe d={chart.pePath} stroke="#076ccd" stroke-dasharray="6 4"/>
+      </svg>
+      <div class="cmp-observations">{actual.map(row=><i style={'left:'+chart.pts.find(pt=>pt.date===row.date).x+'%;top:'+(100-row.avi)+'%'}></i>)}</div>
+      <div class="cmp-cross" style={'left:'+last.x+'%'}>{['cnn','pe'].map(k=><i data-marker={k} hidden={last[k]==null} style={'top:'+(100-last[k])+'%'}></i>)}</div>
+    </div>
+    <div class="cmp-axis">{chart.labels.map(value=><span>{value}</span>)}</div>
+  </div>
+  <div class="cmp-tools">
+    <label><input type="checkbox" checked disabled={!paired}/>{t('显示两项 PE 参考线','Show P/E reference')}</label>
+    <span>{t('滑动、点按或用左右键查看同日读数','Hover, tap or use arrow keys to compare dates')}</span>
+  </div>
+  <p class="cmp-note">{t('完整 AVI 仅在有九项数据的日期用圆点标出。虚线仅用远期 PE 分位和相对标普 500 的溢价分位计算，不能代表完整 AVI。','Dots show dates with all nine AVI factors. The dashed line uses only forward P/E and the premium to the S&P 500. It cannot represent the full AVI.')}</p>
+  {(!paired || market.cnn?.stale) && <p class="note">{t('CNN 数据暂未更新，图中仅保留可核对的记录。','CNN data is unavailable or stale. Only verified observations are shown.')}</p>}
+  <details><summary>{t('如何对齐数据？','How are dates aligned?')}</summary>
+    <p>{t('图表截至','Chart through')} {data.asOf}{t('。固定使用十年基准，不随上方的情景设置变化。过去一年内，CNN 与 PE 参考线有 ',' with a fixed ten-year baseline independent of the settings above. The one-year view includes ')}{paired}{t(' 个共同观测日，完整 AVI 有 ',' matched CNN and P/E dates and ')}{actual.length}{t(' 个观测日。横线表示该日缺少数据。',' full AVI observations. A dash means no reading for that date.')}</p>
+    <p>{t('虚线将两项原始权重 35% 和 15% 归一为 70% 和 30%，按每个观测日之前的 120 个完整月份计算分位。2026 年 8 月前主要为周度，之后主要为日度。开启虚线时，光标优先定位共同观测日。关闭后可逐日查看 CNN。','The P/E reference normalizes the original 35% and 15% weights to 70% and 30%. Each rank uses the prior 120 complete months. Data is mostly weekly before August 2026 and daily thereafter. With the reference on, the cursor snaps to shared dates. Turn it off to inspect individual CNN days.')}</p>
+    <p><a href="https://www.cnn.com/markets/fear-and-greed">CNN Fear &amp; Greed ↗</a>　·　<a href="https://historyofmarket.com/">History of Market (historyofmarket.com) ↗</a></p>
+  </details>
+</section>
+<script>
+  import {chartWindow} from '../scripts/avi-comparison.mjs';
+  const root=document.querySelector<HTMLElement>('#sentiment')!;
+  const rows=JSON.parse(root.dataset.points!);
+  const el=(selector:string)=>root.querySelector<HTMLElement>(selector)!;
+  const plot=el('.cmp-plot'),cross=el('.cmp-cross');
+  const toggle=root.querySelector('input')!;
+  const buttons=root.querySelectorAll<HTMLButtonElement>('[data-days]');
+  let days=365,index=0;
+  let points=chartWindow(rows,days).pts;
+  function show(i:number) {
+    index=Math.max(0,Math.min(points.length-1,i));
+    const point=points[index];
+    el('[data-at]').textContent=point.date;
+    cross.style.left=point.x+'%';
+    let description=point.date;
+    for(const key of ['cnn','avi','pe']) {
+      const reading=el('[data-reading="'+key+'"]');
+      const value=point[key];
+      reading.textContent=value==null?'—':value.toFixed(1);
+      if (key!=='pe'||toggle.checked) description+=' '+reading.parentElement!.textContent;
+      if (key==='avi') continue;
+      const marker=el('[data-marker="'+key+'"]');
+      marker.hidden=value==null||(key==='pe'&&!toggle.checked);
+      if(!marker.hidden) marker.style.top=(100-value)+'%';
+    }
+    plot.setAttribute('aria-valuenow',String(index));
+    plot.setAttribute('aria-valuetext',description);
+  }
+  function draw() {
+    const view=chartWindow(rows,days);
+    const common=view.pts.filter(p=>p.pe!=null||p.avi!=null);
+    points=toggle.checked&&common.some(p=>p.pe!=null)?common:view.pts;
+    root.querySelectorAll('[data-pe]').forEach(node=>node.toggleAttribute('hidden',!toggle.checked));
+    root.querySelectorAll('[data-line]').forEach(path=>path.setAttribute('d',path.getAttribute('data-line')==='pe'?view.pePath:view.cnnPath));
+    root.querySelectorAll('.cmp-axis span').forEach((n,i)=>n.textContent=view.labels[i]);
+    el('.cmp-observations').replaceChildren(...view.pts.filter(p=>p.avi!=null).map(p=>{
+      const dot=document.createElement('i');
+      dot.style.left=p.x+'%'; dot.style.top=(100-p.avi)+'%';
+      return dot;
+    }));
+    plot.setAttribute('aria-valuemax',String(points.length-1));
+    buttons.forEach(btn=>btn.setAttribute('aria-pressed',String(Number(btn.dataset.days)===days)));
+    show(points.length-1);
+  }
+  function locate(event:PointerEvent) {
+    const rect=plot.getBoundingClientRect();
+    const x=(event.clientX-rect.left)*100/rect.width;
+    let best=0;
+    for(let i=1;i<points.length;i++) if(Math.abs(x-points[i].x)<Math.abs(x-points[best].x)) best=i;
+    show(best);
+  }
+  buttons.forEach(btn=>btn.addEventListener('click',()=>{days=Number(btn.dataset.days);draw()}));
+  toggle.addEventListener('change',draw);
+  plot.addEventListener('pointermove',locate);
+  plot.addEventListener('pointerdown',locate);
+  plot.addEventListener('pointerleave',event=>{if(event.pointerType==='mouse')show(points.length-1)});
+  plot.addEventListener('keydown',event=>{
+    const jump={ArrowLeft:index-1,ArrowRight:index+1,Home:0,End:points.length-1};
+    if(Object.hasOwn(jump,event.key)){event.preventDefault();show(jump[event.key as keyof typeof jump])}
+  });
+  draw();
+</script>
+<style is:global>
+  .overlay{scroll-margin-top:88px;--cnn:#ac5411;--pe:#0066c4;--avi:#087158}
+  .overlay [hidden]{display:none!important}
+  .cmp-head,.cmp-tools,.cmp-period,.cmp-readout,.cmp-readout>div,.cmp-tools label,.cmp-axis{display:flex;align-items:center}
+  .cmp-head,.cmp-tools{justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .cmp-period{padding:3px;background:#eff4f9;border-radius:10px}
+  .cmp-period button{margin:0;border:0;background:transparent;color:#48607c;font-size:13px;font-weight:600;min-width:45px;padding:7px 10px}
+  .cmp-period button[aria-pressed=true]{color:#005dbb;background:white;box-shadow:0 1px 5px #2042651a}
+  .cmp-readout{flex-wrap:wrap;gap:6px 26px;background:#f6f9fc;padding:12px 16px;border-radius:10px;color:#42596e;font-size:14px}
+  .cmp-readout time{color:#243e58;font-weight:600}.cmp-readout>div{gap:7px}.cmp-readout b{font-size:19px;min-width:42px}
+  .swatch{flex:none;display:inline-block;width:20px}
+  .cnn-line{border-top:3px solid var(--cnn)}.pe-line{border-top:3px dashed var(--pe)}
+  .avi-dot{background:var(--avi);border-radius:50%;width:11px;height:11px}
+  [data-reading=cnn]{color:var(--cnn)}[data-reading=pe]{color:var(--pe)}[data-reading=avi]{color:var(--avi)}
+  .cmp-frame{margin:28px 14px 14px 36px}
+  .cmp-plot{position:relative;height:clamp(210px,26vw,310px);touch-action:pan-y;cursor:crosshair;outline-offset:6px}
+  .cmp-plot:focus-visible{outline:2px solid #0066c4}
+  .cmp-plot>*{pointer-events:none}
+  .cmp-grid{position:absolute;width:100%;border-top:1px solid #e0e8ef}
+  .cmp-grid:nth-child(3){border-top:1px dashed #9cb2c4}
+  .cmp-grid span{position:absolute;right:calc(100% + 10px);transform:translateY(-50%);color:#516c83;font-size:12px}
+  .cmp-plot svg{position:absolute;inset:0;width:100%;min-width:0;height:100%;overflow:visible}
+  .cmp-plot path{fill:none;stroke-width:2.2;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+  .cmp-cross{position:absolute;top:0;bottom:0;border-left:1px dashed #849cb4}
+  .cmp-cross i,.cmp-observations i{position:absolute;transform:translate(-50%,-50%);width:11px;height:11px;border:2px solid white;box-shadow:0 1px 3px #264e6e55;background:var(--cnn);border-radius:50%}
+  .cmp-cross [data-marker=pe]{background:var(--pe)}
+  .cmp-observations i{z-index:1;width:15px;height:15px;background:var(--avi);box-shadow:0 0 0 3px #08715830}
+  .cmp-axis{justify-content:space-between;margin-top:12px;color:#516c83;font-size:12px}
+  .cmp-tools{font-size:13px;color:#52677b}.cmp-tools label{cursor:pointer;gap:6px;font-weight:550;color:#1f415f}
+  .cmp-tools input{margin:0;width:16px;height:16px;accent-color:var(--pe)}
+  .cmp-note{padding:12px 14px;background:#f5f8fa;border-left:3px solid #779fc2;font-size:14px}
+  @media(max-width:730px){
+    .cmp-readout{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:10px}
+    .cmp-readout time{grid-column:1/-1;font-size:13px}
+    .cmp-readout>div{display:block;font-size:12px}.cmp-readout b{display:block;font-size:18px}
+    .swatch{width:12px;vertical-align:middle;margin-right:4px}.avi-dot{width:9px;height:9px}
+    .cmp-frame{margin-left:31px;margin-right:9px}.cmp-tools{gap:6px}
+  }
+</style>
