@@ -1,0 +1,170 @@
+---
+import '../styles/avi.css';
+import data from '../data/avi.json';
+import {model,profile,rating,matches} from '../scripts/avi.mjs';
+const en=Astro.props.lang==='en';
+const t=(zh:string,english:string)=>en?english:zh;
+const path='/market-watch/avi/';
+const root='https://acfc-aachen.github.io';
+const prefix=en?'/en':'';
+const title=t('QQQ 相对估值指数','QQQ Relative Valuation Index');
+const p=profile(data);
+const base=model(data);
+const years=[5,10,15,20];
+const modes=[['base',t('九项分组','Grouped weights')],['core',t('仅估值','Valuation only')],['noTech',t('去掉技术面','Exclude technicals')],['even',t('九项等权','Equal weights')]];
+const labels=[
+  [t('纳指 100 远期市盈率','Nasdaq-100 forward P/E'),data.ndx+'×',t('与此前完整月份比较','Rank against prior full months')],
+  [t('相对标普 500 溢价','Premium to S&P 500'),p.premium.toFixed(2)+'%',t('两指数市盈率之比减一，再算分位','Historical rank of the P/E ratio minus one')],
+  [t('个股估值广度','Valuation breadth'),p.pe.count+' / '+p.comparable,t('低于各自 PE 中位数的比例越高，得分越低','Lower score when more companies trade below their median P/E')],
+  [t('自由现金流收益率','Free cash flow yield'),p.cash.toFixed(2)+'%',t('按持仓加权的个股收益率反向分位','Holding-weighted inverse yield ranks')],
+  [t('预期 EPS 增速差','Expected EPS growth gap'),p.gap+t(' 个百分点',' pp'),t('50 减去增速差的百分点数乘 2.5，限制在 0 至 100','50 minus 2.5 times the gap in percentage points, capped at 0 and 100')],
+  [t('盈利预测净上调比例','Net earnings upgrades'),base.net.toFixed(1)+'%',t('下调家数加一半持平家数，除以覆盖家数','Downgrades plus half of unchanged estimates as a share of coverage')],
+  ...p.tech.map((v,i)=>[['MA50','MA200','RSI'][i]+t(' 广度',' breadth'),v.count+' / '+v.n,i===2?t('RSI 达到 50 的占比','Share with RSI at least 50'):t('收盘价高于均线的占比','Share closing above the moving average')])
+];
+const history=Object.entries(data.m);
+const line=(i:number)=>history.map(([,v],j)=>[35+810*j/(history.length-1),190-v[i]*1.7].join(',')).join(' ');
+const fmt=(x:number|null,unit='')=>x==null?'—':x.toFixed(2)+unit;
+const bands=[0,10,25,40,60,75,90];
+const groups=[['all',t('全部公司','All companies')],['pe',t('PE 低于中位数','P/E below median')],['fcf',t('现金流收益率高于中位数','FCF yield above median')],['both',t('两项均满足','Both conditions')],['missing',t('PE 样本不足','Missing P/E history')]];
+---
+<!doctype html>
+<html lang={t('zh-CN','en')}>
+<head>
+  <meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>{title} · AVI | ACFC</title>
+  <meta name="description" content={t('从历史市盈率、现金流、盈利预期和市场广度衡量 QQQ 的相对估值。','Compare QQQ with historical valuation, cash flow, earnings expectations and breadth.')}/>
+  <link rel="icon" href="/favicon.svg"/>
+  <link rel="canonical" href={root+prefix+path}/>
+  <link rel="alternate" hreflang="zh-CN" href={root+path}/><link rel="alternate" hreflang="en" href={root+'/en'+path}/>
+</head>
+<body>
+<header><nav>
+  <a class="brand" href={prefix+'/'}><img src="/acfc-logo.png" alt="" width="42" height="42"/><span>ACFC<small>MARKET WATCH</small></span></a>
+  <a class="back" href={prefix+'/market-watch/#market-valuation'}>← {t('市场估值','Market valuation')}</a>
+  <a class="lang" href={(en?'':'/en')+path} hreflang={t('en','zh-CN')}>{t('EN','中文')}</a>
+</nav></header>
+<main>
+<div class="intro"><div><small>ACFC RESEARCH　/　AVI 1.0</small><h1>{title}</h1></div>
+<span class="date">{t('研究快照 · 美股收盘','Research snapshot · US close')}　<time>{data.asOf}</time></span></div>
+<section class="panel hero">
+  <div class="controls" id="settings">
+    <label>{t('历史窗口','Lookback')}<select id="years">{years.map(y=><option value={y} selected={y===10}>{y}{t(' 年',' years')}</option>)}</select></label>
+    <label>{t('权重','Weights')}<select id="mode">{modes.map(([v,l])=><option value={v}>{l}</option>)}</select></label>
+    <label>{t('盈利修订','EPS revisions')}<select id="days">{[90,30].map(d=><option value={d}>{d}{t(' 天',' days')}</option>)}</select></label>
+    <button id="reset" type="button">{t('恢复基准','Reset')}</button>
+  </div>
+  <div class="summary">
+    <div aria-live="polite"><div class="score"><strong id="score">{base.value.toFixed(1)}</strong> / 100</div><b id="rating">{rating(base.value,en)}</b></div>
+    <div><div class="scale"><i id="pin" style={'left:'+base.value+'%'}></i></div>
+    <div class="ends"><span>0　{t('低估','Cheap')}</span><span>50　{t('合理','Fair')}</span><span>{t('高估','Expensive')}　100</span></div>
+    <p id="reason">{t('分数越低，估值越便宜。','Lower values indicate cheaper valuations.')}</p></div>
+  </div>
+  <div class="stats">
+    {[[t('纳指 100 远期 PE','Nasdaq-100 forward P/E'),data.ndx+'×'],[t('标普 500 远期 PE','S&P 500 forward P/E'),data.sp+'×'],[t('相对溢价','Relative premium'),p.premium.toFixed(2)+'%'],[t('自由现金流收益率','FCF yield'),p.cash.toFixed(2)+'%']].map(([l,v])=><div>{l}<strong>{v}</strong></div>)}
+  </div>
+  <details><summary>{t('评分区间与基准设定','Scale and baseline settings')}</summary>
+    <p>{bands.map((b,i)=>b+'–'+(bands[i+1]??100)+' '+rating(b,en)).join(' · ')}</p>
+    <p>{t('达到分界点时进入右侧一档。以十年、九项分组和 90 天修订为基准。分数是加权结果，不能当作低估百分比或历史百分位。','Each threshold starts a new band. The baseline uses ten years, grouped weights and 90-day revisions. The score measures relative valuation on a weighted scale. It does not measure a percentage discount.')}</p>
+  </details>
+</section>
+<section class="panel">
+  <small>01　/　LOOKBACK</small><h2>{t('不同历史窗口下的估值','Valuation by lookback window')}</h2>
+  <p>{t('基准方案下，近十年看偏低估，拉长到二十年接近合理。改变窗口只重算两项指数分位。','Under baseline weights QQQ looks moderately undervalued over ten years and fairly valued over twenty. Changing the window affects only the two index ranks.')}</p>
+  <div class="scroll"><table><thead><tr>{[t('窗口','Years'),t('PE 中位数','Median P/E'),t('PE 分位','P/E rank'),t('溢价中位数','Median premium'),t('溢价分位','Premium rank'),'AVI',t('判断','Assessment')].map(h=><th>{h}</th>)}</tr></thead>
+  <tbody>{years.map(y=>{
+    const v=data.d[y],s=model(data,y).value;
+    return <tr data-year={y} class:list={{selected:y===10}}><td>{y}{t(' 年','y')}</td><td>{(v[2]+1e-8).toFixed(2)}×</td><td>{v[0].toFixed(1)}</td><td>{fmt(v[3],'%')}</td><td>{v[1].toFixed(1)}</td><td><b>{s.toFixed(1)}</b></td><td>{rating(s,en)}</td></tr>
+  })}</tbody></table></div>
+</section>
+<section class="panel"><small>02　/　DRIVERS</small><h2>{t('九项指标对总分的影响','Nine drivers of the AVI score')}</h2>
+  <p>{t('从中性 50 分出发，负贡献让估值偏便宜，正贡献让估值偏贵。','Starting at 50, negative contributions lower the score and positive contributions raise it.')}</p>
+  <div class="scroll"><table><thead><tr>{[t('指标','Indicator'),t('观测值','Reading'),t('得分','Score'),t('权重','Weight'),t('贡献','Impact')].map(h=><th>{h}</th>)}</tr></thead>
+  <tbody>{labels.map(([l,v,desc],i)=><tr data-factor={i}><td>{l}<span class="explain">{desc}</span></td><td>{v}</td><td><b>{base.scores[i].toFixed(1)}</b><div class="track"><i style={'width:'+base.scores[i]+'%'}></i></div></td><td>{base.weights[i]}%</td><td>{base.effects[i].toFixed(2)}</td></tr>)}</tbody></table></div>
+  <details><summary>{t('权重和盈利口径','Weights and earnings estimates')}</summary>
+  <p>{t('估值占 80%，盈利占 15%，技术面占 5%。MA50 与 RSI 广度在 120 个月中的相关系数达到 0.91，因此两者合计只占 2.5%。缺少完整的历史盈利预测快照，权重和分档属于研究设定。','Valuation carries 80%, earnings 15% and technicals 5%. MA50 and RSI breadth had a correlation of 0.91 over 120 months and share 2.5% of the weight. Historical earnings snapshots are incomplete. Weights and bands are research assumptions.')}</p>
+  <p>{t('2026 年 12 月 4 日的 2027 年 EPS 增速预期为纳指 100 增长 27%，标普 500 增长 16%。固定 FY2027 比较 95 家公司，90 天内 67 家上调、4 家不变、24 家下调。30 天内分别为 45、25、25 家。','On Dec 4, 2026, consensus 2027 EPS growth was 27% for the Nasdaq-100 and 16% for the S&P 500. For FY2027, 67 of 95 estimates rose, 4 were unchanged and 24 fell over 90 days. The counts over 30 days were 45, 25 and 25.')}</p></details>
+</section>
+<section class="panel"><small>03　/　HISTORY</small><h2>{t('滚动十年估值分位','Rolling ten-year valuation ranks')}</h2>
+  <div class="legend"><span>●　{t('纳指 100 远期 PE','Nasdaq-100 forward P/E')}</span><span>●　{t('相对标普 500 溢价','Premium to S&P 500')}</span></div>
+  <div class="scroll"><svg viewBox="0 0 870 222" role="img" aria-label={t('两项估值分位在 2020 年触及高位，2026 年降至低位','Both ranks peaked in 2020 and reached low levels in 2026')}>
+    <rect x="35" y="88" width="810" height="34" fill="#f1f5f8"/>
+    {[0,25,50,75,100].map(v=><g><line x1="35" x2="845" y1={190-v*1.7} y2={190-v*1.7} stroke="#dde5eb"/><text x="0" y={194-v*1.7}>{v}</text></g>)}
+    {history.map(([date],i)=>date.endsWith('-01') && Number(date.slice(0,4))%2===1 && <text x={22+810*i/(history.length-1)} y="216">{date.slice(0,4)}</text>)}
+    <polyline stroke="#b36123" points={line(1)} /><polyline stroke="#0772d5" points={line(0)} />
+  </svg></div>
+  <p>{t('每月取两指数最后一个共同观测日，与前 120 个月比较。图中只画两项连续指标，灰色带为第 40 至 60 百分位。','Each month uses the last common observation for both indices and compares it with the prior 120 months. The shaded band spans the 40th to 60th percentiles. Only the two continuous series are plotted.')}</p>
+  <details><summary>{t('相关性与敏感性','Correlations and sensitivity')}</summary>
+    <p>{t('2016 年 7 月至 2025 年 7 月，109 个共同月份的 Pearson 相关系数。','Pearson correlations across 109 aligned monthly observations, July 2016 through July 2025.')}</p>
+    <div class="scroll"><table><thead><tr><th></th>{[0,1,6,7,8].map(i=><th>{labels[i][0]}</th>)}</tr></thead>
+    <tbody>{data.corr.map((r,i)=><tr><td>{labels[[0,1,6,7,8][i]][0]}</td>{r.map(v=><td>{fmt(v)}</td>)}</tr>)}</tbody></table></div>
+    <p>{t('十年基准下逐项去除一个指标并对剩余权重归一，总分为 21.4 至 36.0。只有去掉现金流时降到 25 以下。','Leaving out one indicator at a time and rescaling the remaining weights gives ten-year scores from 21.4 to 36.0. Only the exclusion of cash flow brings the score below 25.')}</p>
+  </details>
+</section>
+<section class="panel"><small>04　/　HOLDINGS</small><h2>{t('盈利与现金流是否都支持低估判断？','Do earnings and cash flow agree?')}</h2>
+  <p>{t('83 家可比公司中，53 家的远期 PE 低于自身历史中位数。其中 35 家的自由现金流收益率也高于自身历史中位数，合计占 QQQ 权重的 21.99%。','Of 83 comparable companies, 53 have a forward P/E below their own median. Only 35 also have an FCF yield above their median, representing 21.99% of QQQ by weight.')}</p>
+  <div class="controls"><input type="search" id="search" aria-label={t('筛选公司','Filter companies')} placeholder={t('输入代码或公司名','Ticker or company')}/>
+  <select id="group" aria-label={t('估值条件','Valuation filter')}>{groups.map(([key,l])=><option value={key}>{l}</option>)}</select>
+  <output id="count" aria-live="polite">{data.rows.length}</output></div>
+  <div class="scroll holdings" tabindex="0"><table><thead><tr>{[t('代码','Ticker'),t('权重','Weight'),t('远期 PE','Fwd P/E'),t('PE 中位','Median P/E'),t('FCF 率','FCF yield'),t('FCF 中位','FCF median'),t('FCF 分','FCF score'),t('收盘价','Close'),'MA50','MA200','RSI'].map(h=><th>{h}</th>)}</tr></thead>
+  <tbody>{data.rows.map(r=>{
+    const [k,n,w,pe,mid,f,s,tech,m]=r;
+    const url='https://stockanalysis.com/stocks/'+k.toLowerCase()+'/';
+    return <tr data-stock><td><a title={n} href={url+'financials/ratios/'}>{k}</a></td><td>{fmt(w,'%')}</td><td class:list={{cheap:matches(r,'pe')}}>{fmt(pe)}</td><td>{fmt(mid)}</td><td class:list={{cheap:matches(r,'fcf')}}>{fmt(f,'%')}</td><td>{fmt(m,'%')}</td><td>{fmt(s)}</td><td><a href={url+'statistics/'}>{fmt(tech[0])}</a></td>{tech.slice(1).map(v=><td>{fmt(v)}</td>)}</tr>
+  })}</tbody></table></div>
+  <p class="note">{t('以最近五个已列示财年末为参照，至少三个有效样本。PE 只取正数，FCF 保留负数。个股历史不足时显示横线。点击代码查看财务比率，点击美元收盘价查看技术数据。','Medians use at least three valid observations from the last five reported fiscal year ends. Only positive P/E values qualify. Negative FCF is retained. Dashes indicate missing data. Select a ticker for ratios or a USD close for technicals.')}</p>
+</section>
+<section class="panel sources"><h2>{t('数据来源与限制','Sources and limitations')}</h2>
+<p>{t('本页保留 2026 年 12 月 24 日收盘附近的研究快照，未接入每日刷新。指数远期 PE 使用未来 12 个月一致预期。2026 年 8 月起改用基金持仓和盈利预测计算的日度序列，衔接前后的口径存在差异。','This research snapshot uses data around the Dec 24, 2026 close and is updated separately from daily indicators. Index P/E uses forward 12-month consensus earnings. From August 2026 the series switches to daily estimates based on fund holdings and earnings forecasts, with possible methodological differences.')}</p>
+<p>{t('个股盈利修订取自 12 月 24 至 26 日的页面快照。公司财年结束月份不一。股票权重合计 99.83%，按公司合并 Alphabet 两类股。','EPS revisions were sampled on Dec 24–26. Fiscal years vary by company. Equity weights sum to 99.83% with Alphabet share classes combined.')}</p>
+<div>{[['History of Market (historyofmarket.com)','https://historyofmarket.com/'],['Sterling Capital · 2027 EPS','https://sterlingcapital.com/cdn/Weekly-Market-Recap-12-07-26.pdf#page=2'],['Yahoo Finance · EPS Trend','https://finance.yahoo.com/quote/MSFT/analysis/'],['QQQ holdings','https://companiesmarketcap.com/invesco-qqq-trust/holdings/'],['Stock Analysis','https://stockanalysis.com/etf/qqq/']].map(([l,u])=><a href={u}>{l} ↗</a>)}</div>
+</section>
+<footer>ACFC　·　{t('仅供研究交流，不构成投资建议。','For research and discussion only. This is not investment advice.')}　<a href={prefix+'/market-watch/#market-valuation'}>{t('返回市场估值','Back to market valuation')} ↑</a></footer>
+</main>
+<script>
+  import data from '../data/avi.json';
+  import {model,rating,matches} from '../scripts/avi.mjs';
+  const en=document.documentElement.lang==='en';
+  const field=(id:string)=>document.getElementById(id) as HTMLSelectElement;
+  const years=field('years'),mode=field('mode'),days=field('days');
+  function refresh(){
+    const y=Number(years.value);
+    const m=model(data,y,mode.value,Number(days.value));
+    field('score').textContent=m.value.toFixed(1);
+    field('pin').style.left=m.value+'%';
+    field('rating').textContent=rating(m.value,en);
+    field('reason').textContent=en
+      ? 'Lower means cheaper. P/E ranks at '+m.scores[0].toFixed(1)+' and the premium at '+m.scores[1].toFixed(1)+' on a 0–100 scale over '+y+' years.'
+      : '分数越低，估值越便宜。近 '+y+' 年，远期 PE 处于第 '+m.scores[0].toFixed(1)+' 百分位，溢价处于第 '+m.scores[1].toFixed(1)+' 百分位。';
+    document.querySelectorAll<HTMLTableRowElement>('[data-year]').forEach(row=>{
+      const n=Number(row.dataset.year),s=model(data,n,mode.value,Number(days.value)).value;
+      row.classList.toggle('selected',n===y);
+      row.cells[5].querySelector('b')!.textContent=s.toFixed(1);
+      row.cells[6].textContent=rating(s,en);
+    });
+    document.querySelectorAll<HTMLTableRowElement>('[data-factor]').forEach((row,i)=>{
+      if(i===5) row.cells[1].textContent=m.net.toFixed(1)+'%';
+      row.cells[2].querySelector('b')!.textContent=m.scores[i].toFixed(1);
+      row.cells[2].querySelector('i')!.style.width=m.scores[i]+'%';
+      row.cells[3].textContent=Number(m.weights[i].toFixed(2))+'%';
+      row.cells[4].textContent=(m.effects[i]>0?'+':'')+m.effects[i].toFixed(2);
+      row.cells[4].className=m.effects[i]<0?'cheap':m.effects[i]>0?'dear':'';
+    });
+  }
+  field('settings').addEventListener('change',refresh);
+  field('reset').addEventListener('click',()=>{years.value='10';mode.value='base';days.value='90';refresh()});
+  function filter(){
+    const q=field('search').value.toLowerCase().trim();
+    let count=0;
+    document.querySelectorAll<HTMLTableRowElement>('[data-stock]').forEach((row,i)=>{
+      const r=data.rows[i];
+      row.hidden=!matches(r,field('group').value)||!r.slice(0,2).join(' ').toLowerCase().includes(q);
+      if(!row.hidden) count++;
+    });
+    field('count').textContent=count+(en?' companies':' 家公司');
+    document.querySelector('.holdings')!.scrollTop=0;
+  }
+  field('group').addEventListener('change',filter);
+  field('search').addEventListener('input',filter);
+  refresh();filter();
+</script>
+</body></html>

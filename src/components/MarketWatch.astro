@@ -1,5 +1,8 @@
 ---
 import '../styles/global.css';
+import aviSnapshot from '../data/avi.json';
+import {model as aviModel, rating as aviRating} from '../scripts/avi.mjs';
+const aviValue = aviModel(aviSnapshot).value;
 import marketData from '../data/market-watch.json';
 
 const { lang = 'zh' } = Astro.props;
@@ -17,7 +20,7 @@ const aiDebt = marketData.aiDebt ?? {};
 const t = en ? {
   home:'Back to ACFC', language:'中文', eyebrow:'ACFC / VERIFIED DATA', title:'Market Watch',
   subtitle:'A focused view of sentiment, valuation, breadth and the macro environment — using verifiable data.',
-  online:'DAILY CHECK ACTIVE', updated:'Sources are checked every day', sentiment:'Market sentiment', valuation:'Market valuation', breadth:'Market breadth', pulse:'Market pulse', valuationCross:'Valuation & cross-asset ratio',
+  online:'DAILY CHECK ACTIVE', updated:'Sources are checked every day', sentiment:'Market sentiment', valuation:'Market valuation', breadth:'Market breadth', pulse:'Market pulse', valuationCross:'Market valuation & cross-asset ratio',
   fearTitle:'Fear & Greed Index', fearSub:'CNN market sentiment · latest available reading', daily:'DAILY DATA', lastGood:'LAST GOOD DATA',
   history:'Sentiment history', asOf:'As of', extremeFear:'Extreme fear', extremeGreed:'Extreme greed',
   macroKicker:'EUROSTAT / EURO AREA', macroTitle:'Market environment map', macroSub:'Real growth and inflation data · not a forecast',
@@ -36,7 +39,7 @@ const t = en ? {
 } : {
   home:'返回 ACFC', language:'EN', eyebrow:'ACFC / VERIFIED DATA', title:'市场监控',
   subtitle:'用可核验数据观察市场情绪、估值、广度与宏观经济环境。',
-  online:'每日检查已启用', updated:'系统每天检查数据源', sentiment:'市场情绪', valuation:'市场估值', breadth:'市场广度', pulse:'市场脉搏', valuationCross:'估值与跨资产比值',
+  online:'每日检查已启用', updated:'系统每天检查数据源', sentiment:'市场情绪', valuation:'市场估值', breadth:'市场广度', pulse:'市场脉搏', valuationCross:'市场估值与跨资产比值',
   fearTitle:'恐慌与贪婪指数', fearSub:'CNN 市场情绪 · 最近可用读数', daily:'每日数据', lastGood:'最近有效数据',
   history:'情绪历史走势', asOf:'数据时间', extremeFear:'极度恐慌', extremeGreed:'极度贪婪',
   macroKicker:'EUROSTAT / EURO AREA', macroTitle:'市场环境地图', macroSub:'真实增长与通胀数据 · 不是预测模型',
@@ -320,7 +323,14 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
       </article>
       </div>
 
-      <div class="section-label data-label"><span>02</span><h2>{t.valuationCross}</h2><div></div></div>
+      <div id="market-valuation" class="section-label data-label"><span>02</span><h2>{t.valuationCross}</h2><div></div></div>
+      <a class="avi-link" href={en ? '/en/market-watch/avi/' : '/market-watch/avi/'}>
+        <div><span class="panel-kicker">QQQ / AVI</span><h3>{en ? 'QQQ Relative Valuation Index' : 'QQQ 相对估值指数'}</h3>
+        <small>{en ? 'Research snapshot · 10-year baseline' : '研究快照 · 十年基准'}　{aviSnapshot.asOf}</small></div>
+        <div class="avi-meter"><b>{aviValue.toFixed(1)} <small>/ 100</small></b><span>{aviRating(aviValue,en)}</span>
+        <div aria-hidden="true"><i style={'left:'+aviValue+'%'}></i></div></div>
+        <strong>{en ? 'Explore AVI' : '查看 AVI 详情'} →</strong>
+      </a>
       <div class="valuation-grid">
       <article class="panel cape-panel">
         <div class="panel-heading">
@@ -721,6 +731,12 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
 </html>
 
 <style is:global>
+  .watch-body a.avi-link{display:grid;grid-template-columns:1fr minmax(200px,28%) auto;gap:6%;align-items:center;margin-bottom:14px;padding:22px 26px;background:linear-gradient(110deg,#fff 40%,#edf6ff);border:1px solid #c9dced;border-radius:16px;transition:border-color .15s}
+  .watch-body a.avi-link:hover,.watch-body a.avi-link:focus-visible{border-color:var(--watch-cyan);opacity:1}
+  .avi-link h3{margin:5px 0;font-size:21px;letter-spacing:-.4px}.avi-link small{font-size:12px;color:#516779;font-weight:450}.avi-link strong{color:#0065c7;font-size:14px}
+  .avi-meter b{font-size:30px;font-variant-numeric:tabular-nums}.avi-meter span{margin-left:12px;color:#126957;font-size:13px;font-weight:600}.avi-meter div{margin-top:8px;position:relative;height:6px;border-radius:4px;background:linear-gradient(90deg,#209c82,#99d5c1,#e1e6e9,#e9b376,#cf5362)}.avi-meter i{position:absolute;top:50%;transform:translate(-50%,-50%);width:12px;height:12px;background:#102d49;border:2px solid white;border-radius:50%;box-shadow:0 1px 5px #0f37504d}
+  @media(max-width:780px){.watch-body a.avi-link{padding:18px;grid-template-columns:1fr;gap:14px}.avi-link h3{font-size:19px}.avi-meter b{font-size:25px}}
+
   .breadth-notice{margin:0 0 14px;padding:8px 12px;border-radius:6px;color:#865211;background:#fff6e6;font-size:12px;line-height:1.55}
   :root{--watch-bg:#f5f5f3;--watch-panel:#ffffff;--watch-panel-2:#f0f6fc;--watch-line:#dbe3eb;--watch-text:#102d49;--watch-muted:#68788a;--watch-cyan:#0071e3;--watch-blue:#3867d6;--watch-green:#21966f;--watch-amber:#cf862c;--watch-red:#d34d63;--watch-violet:#8253bb}
   .watch-page{background:var(--watch-bg);color:var(--watch-text);color-scheme:light;scroll-padding-top:82px}
