@@ -1,0 +1,188 @@
+---
+import {layout,stats} from '../scripts/zbt-chart.mjs';
+const {en,data}=Astro.props;
+const t=(cn:string,us:string)=>en?us:cn;
+const names=['NYSE','S&P 500','Nasdaq-100'];
+const colors=['#0063c4','#b05c13','#7e41b0'];
+const sources=['nyse','sp500','nasdaq100'].map(key=>data?.[key]);
+const lines=sources.map(s=>({points:s?.points??[],events:(s?.events??[]).map(e=>({date:e.date}))}));
+const view=layout(lines,180);
+const last=view?.pts.at(-1);
+const status=s=>!s?t('暂无数据','Unavailable'):s.signal?t('当日触发','Triggered'):
+  s.remaining!=null?t('观察中 · 余 '+s.remaining+' 个交易日',s.remaining+' sessions left'):
+  s.age===10?t('窗口到期','Window expired'):t('未触发','No signal');
+const reading=n=>n==null?'—':n.toFixed(3);
+const pct=n=>n==null?'—':(n>0?'+':'')+n.toFixed(1)+'%';
+const groups=sources.map((s,i)=>({name:names[i],first:s?.first,events:s?.events??[]}));
+if(data?.published?.length) groups.push({name:t('NYSE · 文献记录','NYSE · Published'),first:'1950 – 2025',events:data.published});
+const columns=['S&P 500 · 6M','S&P 500 · 12M','QQQ · 6M','QQQ · 12M'];
+const allEvents=groups.flatMap(g=>g.events.map(e=>({...e,name:g.name}))).sort((a,b)=>b.date.localeCompare(a.date));
+---
+<section class="panel zbt" id="zbt" aria-labelledby="zbt-title">
+  <div class="panel-heading">
+    <div><span class="panel-kicker">MARKET BREADTH / ZBT</span>
+      <h2 id="zbt-title">{t('茨威格市场广度推力','Zweig Breadth Thrust')}</h2>
+      <p>{t('从低于 0.400 到高于 0.615，须在 10 个交易日内完成。NYSE 为原版，另两项按各自指数成分股计算。','A move from below 0.400 to above 0.615 within ten sessions. NYSE is the original universe. The other two use index constituents.')}</p>
+    </div>
+    <div class="z-period" role="group" aria-label={t('显示区间','Time range')}>
+      {[[30,'1M'],[90,'3M'],[180,'6M'],[365,'1Y'],[1096,'3Y']].map(([n,l])=><button type="button" data-days={n} aria-pressed={n===180}>{l}</button>)}
+    </div>
+  </div>
+  {view ? <div data-chart-lines={JSON.stringify(lines)}>
+    <div class="z-cards">
+      {sources.map((s,i)=><button type="button" data-series={i} style={'--ink:'+colors[i]} aria-pressed={!!s} disabled={!s} aria-label={t('切换曲线 ','Toggle ')+names[i]}>
+        <span class="z-top"><b><i></i>{names[i]}</b><span>{s?.latest?.date??'—'}</span></span>
+        <span class="z-main"><strong>{reading(s?.latest?.value)}</strong><span class:list={{'z-hit':s?.latest?.signal}}>{status(s?.latest)}</span></span>
+        {s?.latest && <span class="z-count">{t('上涨 ','Up ')}{s.latest.up}　{t('下跌 ','Down ')}{s.latest.down}
+          {s.latest.total && <span>　{t('覆盖 ','Coverage ')}{s.latest.covered}/{s.latest.total}</span>}
+          {(s.stale||data.stale)&& <em> · {t('上次数据','Last available')}</em>}</span>}
+      </button>)}
+    </div>
+    <div class="z-bar"><time>{last.date}</time>
+      {names.map((n,i)=><span data-read={i} style={'color:'+colors[i]}>{n} <b>{reading(last.values[i])}</b></span>)}
+      <small>{t('点击上方卡片显示或隐藏曲线','Select a card to show or hide a series')}</small>
+    </div>
+    <div class="z-plot" tabindex="0" role="slider" aria-label={t('历史读数，按左右键切换交易日','History, use arrow keys to change sessions')} aria-valuemin="0" aria-valuemax={view.pts.length-1} aria-valuenow={view.pts.length-1}>
+      {view.ticks.map((v,i)=><div class:list={['z-grid',{'z-line':i===1||i===3}]} style={'top:'+v.y+'%'}><span>{v.label}</span></div>)}
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        {view.plots.map((p,i)=><path d={p.path} stroke={colors[i]}/>)}
+      </svg>
+      {view.plots.map((p,i)=><div class="z-marks" style={'--ink:'+colors[i]}>{p.marks.map(([x,y])=><i style={'left:'+x+'%;top:'+y+'%'}></i>)}</div>)}
+      <div class="z-cursor" style="left:100%">{colors.map((c,i)=><i hidden={last.values[i]==null} style={'--ink:'+c+';top:'+view.y(last.values[i])+'%'}></i>)}</div>
+    </div>
+    <div class="z-axis">{view.labels.map(d=><span>{d}</span>)}</div>
+    <div class="z-info"><span>◆　{t('当日触发','Signal day')}</span><span>{t('虚线标出 0.400 和 0.615。滑动或按左右键对比同日数据，缺失处留空。','Dashed lines mark 0.400 and 0.615. Hover or use arrow keys to compare dates. Gaps indicate missing observations.')}</span></div>
+    <details>
+      <summary>{t('历史触发与回测','Signals and historical outcomes')}　·　S&amp;P 500 / QQQ</summary>
+      <p>{t('每格显示平均价格涨跌幅，括号为上涨次数 / 已到期且数据齐全的次数。起点为信号日收盘，终点为 6 或 12 个自然月后首个交易日收盘，不含分红。','Cells show mean price change and positive / completed samples. Returns run from the signal close to the first trading close on or after six or twelve calendar months, excluding dividends.')}</p>
+      <div class="z-table"><table><thead><tr><th>{t('信号来源','Signal universe')}</th><th>{t('起始日或区间','Start or period')}</th><th>{t('次数','Signals')}</th>{columns.map(c=><th>{c}</th>)}</tr></thead>
+        <tbody>{groups.map(g=><tr><td>{g.name}</td><td>{g.first??'—'}</td><td>{g.first?g.events.length:'—'}</td>{columns.map((_,j)=>{
+          const s=stats(g.events,j);
+          return <td>{s?pct(s.avg)+' ('+s.wins+'/'+s.n+')':'—'}</td>
+        })}</tr>)}</tbody></table></div>
+      <p>{t('前三行来自逐日计算，覆盖起点不同。末行用公开资料中的 17 个 NYSE 信号日期单独重算，未用其填补曲线。QQQ 只统计上市后有价格的日期。样本少，部分区间重叠，历史结果不保证未来表现。','The first three rows use daily calculations with different coverage. The separate NYSE study uses 17 published dates, without filling chart gaps. QQQ requires post-launch data. Samples are small and sometimes overlap. Past outcomes do not guarantee future results.')}</p>
+      <div class="z-table z-events"><table><thead><tr><th>{t('触发日','Date')}</th><th>{t('来源','Universe')}</th><th>ZBT</th><th>{t('耗时 / 交易日','Sessions')}</th>{columns.map(c=><th>{c}</th>)}</tr></thead>
+        <tbody>{allEvents.map(r=><tr><td>{r.date}</td><td>{r.name}</td><td>{r.value==null?'—':r.value.toFixed(5)}</td><td>{r.age??'—'}</td>{r.returns.map(v=><td>{pct(v)}</td>)}</tr>)}</tbody></table></div>
+      <p>{t('日期来源','Published events')}　<a href="https://eta.creativecirclecdn.com/sumter/files/20231117-203624-Binder1.pdf#page=10">Carson / The Sumter Item ↗</a>　<a href="https://www.ranchcap.com/post/november-market-outlook">Ranch Capital ↗</a>　<a href="https://www.carsongroup.com/insights/blog/houston-we-have-a-zweig-breadth-thrust-and-four-more-bullish-developments/">Carson Group ↗</a></p>
+    </details>
+    <details><summary>{t('公式、覆盖范围与数据来源','Method, coverage and sources')}</summary>
+      <p><b>ZBT = EMA₁₀({t('上涨家数 ÷ (上涨家数 + 下跌家数)','advances ÷ (advances + declines)')})</b></p>
+      <p>{t('平盘不计，平滑系数为 2/11。前 10 日用均值初始化，累计连续 30 个有效交易日后显示。最近一次低于 0.400 当天记作第 0 日，之后第 1 至 10 个交易日内首次高于 0.615 才触发。再次低于 0.400 则重置窗口。以未舍入的数值判断。','Flat closes are excluded. The EMA uses 2/11 and starts with a ten-session mean. Readings begin after 30 consecutive valid sessions. Each close below 0.400 resets day zero. Only the first unrounded reading above 0.615 on days one through ten triggers a signal.')}</p>
+      <p>{t('NYSE 采用 McClellan 日度涨跌家数，证券范围和数据商可能与 StockCharts 不同。两个指数采用月初名单和拆股调整后的收盘价。仅统计相邻交易日都有收盘价的证券，覆盖不足 90% 时中断计算。月内换股、退市及缺少报价都可能影响结果。','NYSE uses McClellan daily issue counts. Coverage may differ from StockCharts. Index variants use monthly constituent lists and split-adjusted closing prices on adjacent trading sessions. Coverage below 90% interrupts the series. Intramonth changes, delistings and missing quotes can affect results.')}</p>
+      <p>{sources.map((s,i)=><span>{names[i]}　{s?.first??'—'} – {s?.latest?.date??'—'}　</span>)}</p>
+      <p><a href="https://www.mcoscillator.com/market_breadth_data/">McClellan ↗</a>　<a href="https://github.com/yfiua/index-constituents">yfiua / index-constituents ↗</a>　<a href="https://finance.yahoo.com/quote/QQQ/history/">Yahoo Finance ↗</a></p>
+    </details>
+  </div> : <p>{t('暂时没有可核对的广度数据。','No verified breadth observations available.')}</p>}
+</section>
+<script>
+  import {layout} from '../scripts/zbt-chart.mjs';
+  const root=document.querySelector<HTMLElement>('#zbt');
+  if(root?.querySelector('[data-chart-lines]')){
+    const get=(s:string)=>root.querySelector<HTMLElement>(s)!;
+    const many=(s:string)=>Array.from(root.querySelectorAll<HTMLElement>(s));
+    const lines=JSON.parse(get('[data-chart-lines]').dataset.chartLines!);
+    const plot=get('.z-plot'),cross=get('.z-cursor'),cards=many('[data-series]'),ranges=many('[data-days]');
+    const reads=many('[data-read]'),markers=many('.z-cursor i'),hits=many('.z-marks');
+    const paths=Array.from(plot.querySelectorAll('path'));
+    const active=cards.map(btn=>btn.getAttribute('aria-pressed')==='true');
+    let days=180,index=0,grid=layout(lines,days)!;
+    function inspect(idx:number){
+      index=Math.max(0,Math.min(grid.pts.length-1,idx));
+      const p=grid.pts[index];
+      get('.z-bar time').textContent=p.date;
+      let text=p.date;
+      cross.style.left=p.x+'%';
+      reads.forEach((r,i)=>{
+        const val=p.values[i];
+        r.querySelector('b')!.textContent=val==null?'—':val.toFixed(3);
+        if(active[i]) text+=' '+r.textContent;
+        markers[i].hidden=!active[i]||val==null;
+        if(!markers[i].hidden)markers[i].style.top=grid.y(val)+'%';
+      });
+      plot.setAttribute('aria-valuenow',String(index));
+      plot.setAttribute('aria-valuetext',text);
+    }
+    function draw(){
+      grid=layout(lines,days)!;
+      ranges.forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.days)===days)));
+      many('.z-grid').forEach((el,i)=>{
+        el.style.top=grid.ticks[i].y+'%';
+        el.querySelector('span')!.textContent=grid.ticks[i].label;
+      });
+      many('.z-axis span').forEach((el,i)=>el.textContent=grid.labels[i]);
+      cards.forEach((btn,i)=>{
+        btn.setAttribute('aria-pressed',String(active[i]));
+        paths[i].style.display=active[i]?'':'none';
+        paths[i].setAttribute('d',grid.plots[i].path);
+        hits[i].hidden=reads[i].hidden=!active[i];
+        hits[i].replaceChildren(...grid.plots[i].marks.map(([x,y])=>{
+          const mark=document.createElement('i');
+          mark.style.left=x+'%';mark.style.top=y+'%';
+          return mark;
+        }));
+      });
+      plot.setAttribute('aria-valuemax',String(grid.pts.length-1));
+      inspect(grid.pts.length-1);
+    }
+    ranges.forEach(btn=>btn.addEventListener('click',()=>{days=Number(btn.dataset.days);draw()}));
+    cards.forEach((btn,i)=>btn.addEventListener('click',()=>{
+      if(active[i]&&active.filter(Boolean).length===1)return;
+      active[i]=!active[i];draw();
+    }));
+    function locate(event:PointerEvent){
+      const rect=plot.getBoundingClientRect();
+      const x=100*(event.clientX-rect.left)/rect.width;
+      let best=0;
+      for(let i=1;i<grid.pts.length;i++) if(Math.abs(x-grid.pts[i].x)<Math.abs(x-grid.pts[best].x))best=i;
+      inspect(best);
+    }
+    plot.addEventListener('pointermove',locate);
+    plot.addEventListener('pointerdown',locate);
+    plot.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')inspect(grid.pts.length-1)});
+    plot.addEventListener('keydown',e=>{
+      const jumps={Home:0,End:grid.pts.length-1,ArrowLeft:index-1,ArrowRight:index+1};
+      if(Object.hasOwn(jumps,e.key)){e.preventDefault();inspect(jumps[e.key as keyof typeof jumps]);}
+    });
+    draw();
+  }
+</script>
+<style is:global>
+  .watch-body .zbt{margin:14px 0 30px;padding:24px;min-width:0;font-variant-numeric:tabular-nums;scroll-margin-top:86px}
+  .zbt [hidden]{display:none!important}.zbt .panel-heading{flex-wrap:wrap;gap:14px}
+  .zbt button{font:inherit;cursor:pointer;color:inherit;background:white}
+  .zbt button:focus-visible,.zbt summary:focus-visible,.z-plot:focus-visible{outline:2px solid #0067c7;outline-offset:3px}
+  .z-period{display:flex;align-items:center;background:#edf3fa;border-radius:8px;padding:3px}
+  .z-period button{border:0;background:transparent;font-size:12px;padding:7px 13px;color:#516982;border-radius:6px}
+  .z-period button[aria-pressed=true]{color:#005aba;background:white;box-shadow:0 1px 5px #2042651a;font-weight:650}
+  .z-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0 12px}
+  .z-cards button{padding:14px 18px;border:1px solid #dfe6ef;border-radius:10px;text-align:left}
+  .z-cards button:hover{border-color:var(--ink)}.z-cards button[aria-pressed=false]{opacity:.56;background:#edf1f5}.z-cards button:disabled{cursor:default}
+  .z-top,.z-main,.z-bar,.z-info,.z-axis{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .z-top,.z-axis{justify-content:space-between}
+  .z-top,.z-count,.z-axis,.z-info,.z-bar small{font-size:12px;color:#546a80}
+  .z-top b{font-size:15px;color:var(--ink)}.z-top i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--ink);margin-right:8px}
+  .z-main{margin:6px 0;gap:12px}.z-main strong{font-size:32px;letter-spacing:-1px;color:var(--ink)}
+  .z-main span{font-size:12px;padding:4px 8px;background:#eff4f9;border-radius:5px}.z-main .z-hit{background:#dff5e9;color:#086340;font-weight:650}
+  .z-bar{font-size:13px;gap:8px 24px;padding:10px 14px;border-radius:7px;background:#eff5fa}.z-bar b{margin-left:4px}.z-bar small{margin-left:auto}
+  .z-plot{position:relative;margin:24px 12px 0 50px;height:clamp(240px,23vw,355px);touch-action:pan-y;cursor:crosshair}
+  .z-plot>*{pointer-events:none}.z-grid{position:absolute;width:100%;border-top:1px solid #e1e9f1}.z-grid span{position:absolute;right:calc(100% + 10px);transform:translateY(-50%);font-size:12px;color:#5a7187}
+  .z-grid.z-line{border-top:1px dashed #7b95aa}.z-line span{color:#193d58;font-weight:700}
+  .z-plot svg{width:100%;height:100%;position:absolute;inset:0;overflow:visible}
+  .z-plot path{fill:none;stroke-width:1.9;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+  .z-cursor{position:absolute;top:0;bottom:0;border-left:1px dotted #738aa0}
+  .z-cursor i,.z-marks i{position:absolute;transform:translate(-50%,-50%);width:10px;height:10px;background:var(--ink);border:1.5px solid white;box-shadow:0 1px 3px #264e6e44;border-radius:50%}
+  .z-marks i{border-radius:1px;transform:translate(-50%,-50%) rotate(45deg);width:12px;height:12px;z-index:1}
+  .z-axis{margin:12px 0 0 38px}.z-info{margin:16px 0;color:#51677d}.zbt details{border-top:1px solid #dbe3eb;padding:13px 0 4px;margin-top:8px;font-size:13px}
+  .zbt summary,.watch-body .zbt a{cursor:pointer;color:#005fb8}.zbt p{line-height:1.7;color:#52687d}
+  .z-table{overflow:auto}.z-events{max-height:320px}.zbt table{white-space:nowrap;width:100%;border-collapse:separate;border-spacing:0;text-align:right;font-size:13px}
+  .zbt th,.zbt td{border-bottom:1px solid #e1e8ed;padding:10px 12px}.zbt th{position:sticky;top:0;background:#edf4fa}.zbt th:first-child,.zbt td:first-child{text-align:left}
+  @media(max-width:900px){.z-cards button{padding:12px}.z-main{gap:4px}.z-main strong{font-size:26px}.z-main span{font-size:11px}.z-count{line-height:1.6}}
+  @media(max-width:680px){
+    .watch-body .zbt{padding:15px;margin-top:10px}.zbt .panel-heading{flex-direction:column}.z-period button{padding:7px 11px}
+    .z-cards{gap:5px;margin:14px 0 9px}.z-cards button{padding:9px 5px;display:flex;flex-direction:column;align-items:center;text-align:center}
+    .z-top,.z-main{flex-direction:column;gap:5px}.z-top b{font-size:11px}.z-top i{width:7px;height:7px;margin-right:3px}
+    .z-top span,.z-main span,.z-count{font-size:10px}.z-count{display:none}.z-main{margin-bottom:0}.z-main strong{font-size:23px}
+    .z-main span{padding:4px}.z-bar{font-size:11px;padding:8px;gap:4px 10px}.z-bar small,.z-bar time{width:100%;font-size:11px}
+    .z-plot{margin-left:40px;margin-right:8px}.z-axis{margin-left:22px;font-size:10px}.z-grid span{font-size:10px}
+  }
+</style>

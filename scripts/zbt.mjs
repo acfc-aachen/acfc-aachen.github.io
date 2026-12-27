@@ -13,9 +13,9 @@ export function thrusts(sessions) {
     if(n<=10){sum+=ratio; ema=sum/n;}
     else ema+=(ratio-ema)*2/11;
     if(n<30) continue;
-    if(ema<0.4) low=i;
+    if(ema<0.4-1e-12) low=i;
     if(low>=0 && i-low>10) low=-1;
-    const signal=low>=0 && ema>0.615;
+    const signal=low>=0 && ema>0.615+1e-12;
     const age=low<0?null:i-low;
     if(signal || age===10) low=-1;
     history.push({...s,value:+ema.toFixed(7),signal,age,remaining:low<0?null:10-age});

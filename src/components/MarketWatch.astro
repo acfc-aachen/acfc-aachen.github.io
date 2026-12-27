@@ -3,6 +3,7 @@ import '../styles/global.css';
 import aviSnapshot from '../data/avi.json';
 import {model as aviModel, rating as aviRating} from '../scripts/avi.mjs';
 const aviValue = aviModel(aviSnapshot).value;
+import Zweig from './Zweig.astro';
 import marketData from '../data/market-watch.json';
 
 const { lang = 'zh' } = Astro.props;
@@ -322,6 +323,8 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
         <p class="fear-caption">{en ? 'Score = (advancers + 0.5 × unchanged) ÷ covered securities × 100. We compare consecutive S&P 500 sessions using current constituents. Both index closes and at least 90% constituent coverage are required. Delayed prices.' : '广度得分 =（上涨家数 + 0.5 × 平盘家数）÷ 已覆盖证券数 × 100。按当前成分名单比较相邻交易日的收盘价，仅统计两日指数收盘价有效且成分证券覆盖率至少为 90% 的交易日。行情有延迟。'}</p>
       </article>
       </div>
+
+      <Zweig en={en} data={marketData.zbt} />
 
       <div id="market-valuation" class="section-label data-label"><span>02</span><h2>{t.valuationCross}</h2><div></div></div>
       <a class="avi-link" href={en ? '/en/market-watch/avi/' : '/market-watch/avi/'}>

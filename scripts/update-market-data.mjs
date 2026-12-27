@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { sentiment, toIso, jsonStatSeries, qqqCalendar, indexComparison, eurUsdSeries, goldDebtSeries } from './market-series.mjs';
-import { closes, basket, series } from './zbt.mjs';
+import { closes, basket, series, outcome } from './zbt.mjs';
 import { calculateBreadth } from './breadth.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -219,7 +219,7 @@ async function pool(items,n,job){
 }
 async function refreshZbt() {
   const prior=previous.zbt ?? {};
-  const all=closes(await fetchYahooChart('^GSPC',{start:Date.parse('1960-01-01')}));
+  const all=closes(await fetchYahooChart('^GSPC',{start:Date.parse('1950-01-01')}));
   const [day,clock]=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',dateStyle:'short',timeStyle:'short'}).format(new Date(fetchedAt)).split(' ');
   const dates=[...all.keys()].sort().filter(d=>d<day || (d===day && clock>='16:30'));
   if(dates.length<600) throw Error('Insufficient S&P 500 trading calendar');
@@ -242,13 +242,24 @@ async function refreshZbt() {
   }
   try{
     const {stdout}=await execFileAsync(process.env.PYTHON_BIN||'python3',[path.join(root,'scripts/read-nyse.py')],{timeout:45000,maxBuffer:3000000});
-    const nyse=JSON.parse(stdout);
+    const nyse={...prior.nyseCounts,...JSON.parse(stdout)};
+    result.nyseCounts=nyse;
     console.log('ZBT NYSE workbook',Object.keys(nyse).length,'sessions',Object.keys(nyse).sort()[0],Object.keys(nyse).sort().at(-1));
     save('nyse',dates.map(date=>nyse[date]?{date,up:nyse[date][0],down:nyse[date][1]}:null));
   }catch(e){
     console.warn('ZBT NYSE',errorText(e).slice(-600));
+    result.nyseCounts=prior.nyseCounts;
     if(prior.nyse) result.nyse={...prior.nyse,stale:true};
   }
+  // Published event dates only, kept separate from locally calculated series.
+  // Carson Investment Research (reproduced in The Sumter Item, Nov 2023 p.10),
+  // Ranch Capital (Nov 2023), and Carson's Apr 2025 update.
+  const published=['1950-07-21','1962-07-11','1962-11-05','1971-12-03','1974-10-10',
+    '1975-01-03','1982-08-20','1984-08-03','2004-05-25','2009-03-18','2011-10-14',
+    '2013-10-18','2015-10-08','2019-01-07','2023-03-31','2023-11-03','2025-04-24'];
+  result.published=published.map(date=>({date,
+    returns:[all,qqq].flatMap(p=>[6,12].map(m=>outcome(date,m,dates,p)))}));
+  console.log('ZBT published events',JSON.stringify(result.published));
   // yfiua publishes index lists on the first of each month. Never apply
   // a later list to earlier dates or substitute today's constituents.
   const lists={sp500:{},nasdaq100:{}};
