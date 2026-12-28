@@ -15,10 +15,16 @@ const money=x=>'$'+x.toFixed(2);
 const pct=x=>(x>0?'+':'')+(100*x).toFixed(1)+'%';
 const tone=x=>x>=0?'gain':'loss';
 const sales=x=>en?'$'+x.toFixed(3).replace(/0+$/,'').replace(/\.$/,'')+'B':+(x*10).toFixed(2)+' 亿美元';
-const rows=coverage.map(calculate);
+const quotes=JSON.parse(document.querySelector('#desk').dataset.quotes || '{}');
+const rows=coverage.map(([symbol,name,seed])=>{
+  const quote=quotes[symbol] ?? {close:seed,date:'2026-12-24',stale:true};
+  return {...calculate([symbol,name,quote.close]),date:quote.date,stale:quote.stale};
+});
+const latest=rows.map(c=>c.date).sort().at(-1);
+const dated=c=>c.date+(c.stale||c.date<latest?t(' · 沿用',' · cached'):'');
 const ready=rows.filter(c=>c.m);
 const pending=rows.filter(c=>!c.m);
-const history=s=>'https://stockanalysis.com/stocks/'+s.toLowerCase()+'/history/';
+const history=s=>'https://finance.yahoo.com/quote/'+s.replace('.', '-')+'/history/';
 const source=(name,url)=>'<a target="_blank" rel="noopener noreferrer" href="'+url+'">'+name+' ↗</a>';
 const q=s=>document.querySelector(s);
 const reports=research(en);
@@ -60,7 +66,7 @@ function list(){
   const score=c=>key==='gap'?-Math.abs(c.flatRet-c.ret):c[key];
   const sorted=ready.slice().sort((a,b)=>key==='symbol'?a.symbol.localeCompare(b.symbol):score(b)-score(a));
   const buttons=group=>group.map(c=>`<button class="row" type="button" aria-controls="research" data-symbol="${c.symbol}">
-    <span class="ticker"><b>${c.symbol}</b>${c.name}</span><span class="quote">${money(c.close)}${c.m?'':band(c)}</span>${c.m?band(c):''}</button>`).join('');
+    <span class="ticker"><b>${c.symbol}</b>${c.name}<small style="display:block">${dated(c)}</small></span><span class="quote">${money(c.close)}${c.m?'':band(c)}</span>${c.m?band(c):''}</button>`).join('');
   q('.list').innerHTML=`<div class="group">${t('深度研报','Research')} · ${ready.length}</div>${buttons(sorted)}
     ${pending.length?`<div class="group">${t('待研究','Pending')} · ${pending.length}</div>${buttons(pending)}`:''}`;
   mark();
@@ -98,7 +104,7 @@ function table(rows){
   <tbody>${rest.map(row=>`<tr>${row.map((v,i)=>i?`<td>${v}</td>`:`<th scope="row">${v}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 const headline=c=>`<div class="companyline"><h2>${c.name} <small>${c.symbol}</small></h2>
-  <a href="${history(c.symbol)}" target="_blank" rel="noopener noreferrer">${money(c.close)} ↗</a></div>`;
+  <a href="${history(c.symbol)}" target="_blank" rel="noopener noreferrer">${money(c.close)} ↗</a></div><small>${dated(c)} · Yahoo Finance</small>`;
 const inline = text => text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
   .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
   .replace(/\\\(([A-Za-z])(?:_([A-Za-z]))?\\\)/g,(_,v,sub)=>math(v+(sub?'['+sub+']':'')).replace('display="block"','display="inline"'));
@@ -143,7 +149,7 @@ function render(){
   if (!m || !report) {
     q('#research').innerHTML=`<div class="paper">${headline(c)}
       <h3>${t('研报尚未发布','Research pending')}</h3>
-      <p>${t('本期仅记录 2026 年 12 月 24 日的收盘价。该公司尚未完成独立估值，不参与回报排名。','Only the closing price for 24 December 2026 is available. This company is excluded from return rankings until its valuation is complete.')}</p>
+      <p>${t('该公司尚未完成独立估值，不参与回报排名。','This company is excluded from return rankings until its valuation is complete.')}</p>
       <div class="sources">${ready.map(r=>`<a href="#${r.symbol}">${r.name} →</a>`).join('')}</div></div>`;
     return;
   }
@@ -245,7 +251,7 @@ function render(){
         <p>${t(`在预计${mcd?'系统销售额':'营收'}下，保本需要 ${breakeven.toFixed(1)} 倍，获得 15% 回报需要 ${c.hurdle.toFixed(1)} 倍。如果市场只给 ${m.base} 倍，要赚 15%，${nv?"FY2029 ":"2028 年"}${mcd?'全系统销售额':rocket?'原有业务收入':'收入'}就要达到 ${formatSales(needSales)}，比预测${needSales<m.sales28?'低':'高'} ${Math.abs((needSales/m.sales28-1)*100).toFixed(1)}%。`,`At forecast sales, break-even requires ${breakeven.toFixed(1)}× and a 15% return requires ${c.hurdle.toFixed(1)}×. At ${m.base}×, a 15% return needs ${formatSales(needSales)} of ${nv?'FY2029':'2028'} ${mcd?'systemwide ':rocket?'legacy ':''}sales, ${Math.abs((needSales/m.sales28-1)*100).toFixed(1)}% ${needSales<m.sales28?'below':'above'} forecast.`)}</p>
       </details>`}
       <section class="chapter finalcase">
-        <small>${t('按 12 月 24 日收盘价','24 Dec closing price')} · ${money(c.close)}</small>
+        <small>${dated(c)+' · '+t('收盘价','Close')} · ${money(c.close)}</small>
         <h3>${t('模型测算 · 2027 年底','Valuation · Year-end 2027')}</h3>
         ${equation(rule,substitution(m.sales28,m.base),t('基准情景 · ','Base case · ')+modelUnits)}
         <div class="verdict">

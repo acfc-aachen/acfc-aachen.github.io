@@ -1,4 +1,8 @@
 ---
+import market from '../data/market-watch.json';
+const quotes = Reflect.get(market,'equities') ?? {};
+const dates = Object.values(quotes).map((q:any)=>q.date).sort();
+const latest = dates.at(-1) ?? '2026-12-24';
 import '../styles/valuation.css';
 const en = Astro.props.lang === 'en';
 const home = en ? '/en/' : '/';
@@ -29,11 +33,11 @@ const title = en ? 'Equity Valuation' : '个股估值';
     <main class="wrap" id="main">
       <div class="intro">
         <div><div class="kicker">ACFC　/　EQUITY RESEARCH</div><h1>{title}</h1></div>
-        <div class="stamp">{en ? 'Closing prices · 24 Dec 2026' : '收盘价 · 2026 年 12 月 24 日'}<br/>{en ? 'Year-end 2027 scenarios · USD · Static snapshot' : '2027 年底情景 · 美元 · 静态快照'}</div>
+        <div class="stamp">{en ? 'Latest close' : '最新收盘日'} · {latest}<br/>{en ? 'End-2027 scenarios · USD · Daily check' : '2027 年底情景 · 美元 · 每日检查'}</div>
       </div>
-      <div id="desk"></div>
+      <div id="desk" data-quotes={JSON.stringify(quotes)}></div>
       <noscript>{en ? 'Enable JavaScript to compare valuation scenarios.' : '启用 JavaScript 后可查看估值对比。'}</noscript>
-      <aside>{en ? 'For discussion and education only. These scenarios use historical prices and model assumptions. Dividends are excluded unless indicated. Taxes, fees and exchange rate movements are excluded. No investment advice.' : '仅供学习与讨论。情景测算基于历史收盘价与模型假设，除标明含息的测算外均不计股息，未计税费和汇率变化，不构成投资建议。'}</aside>
+      <aside>{en ? 'Closing prices from Yahoo Finance. Cached quotes show their original dates. Research text and assumptions remain as published.' : '收盘价来自 Yahoo Finance，沿用旧报价时标注原日期。研报正文和估值假设保留发布时的口径。'}<br/>{en ? 'For discussion and education only. These scenarios use historical prices and model assumptions. Dividends are excluded unless indicated. Taxes, fees and exchange rate movements are excluded. No investment advice.' : '仅供学习与讨论。情景测算基于历史收盘价与模型假设，除标明含息的测算外均不计股息，未计税费和汇率变化，不构成投资建议。'}</aside>
     </main>
     <footer class="wrap">
       <a href={home}>← {en ? 'Back to ACFC' : '返回 ACFC'}</a>

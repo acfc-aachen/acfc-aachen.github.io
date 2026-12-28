@@ -1,3 +1,4 @@
+import { refreshEquities } from './equity-closes.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -115,6 +116,7 @@ const fetchYahooChart = async (symbol, range = '6mo') => {
       if (!result?.timestamp?.length) throw new Error(`No chart data for ${symbol}`);
       return {
         symbol,
+        meta: result.meta,
         interval: result.meta?.dataGranularity,
         timestamps: result.timestamp,
         closes: result.indicators?.quote?.[0]?.close ?? [],
@@ -401,4 +403,6 @@ catch(e){
   console.warn('ZBT refresh unavailable',errorText(e));
   if(previous.zbt) zbt={...previous.zbt,stale:true};
 }
-await fs.writeFile(outputPath, `${JSON.stringify({ version: 2, generatedAt: fetchedAt, cnn, macro, shillerCape, breadth, zbt, goldDebt, eurUsd, qqq, indexYtd, aiDebt }, null, 2)}\n`, 'utf8');
+const equities = await refreshEquities(previous.equities, fetchYahooChart, fetchedAt);
+console.log('Equity closes', Object.entries(equities).map(([s,q])=>s+' '+q.date+(q.stale?' cached':'')).join(', '));
+await fs.writeFile(outputPath, `${JSON.stringify({ version: 2, generatedAt: fetchedAt, equities, cnn, macro, shillerCape, breadth, zbt, goldDebt, eurUsd, qqq, indexYtd, aiDebt }, null, 2)}\n`, 'utf8');
