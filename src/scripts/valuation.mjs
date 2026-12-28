@@ -1,3 +1,4 @@
+import { circleLab, circleReverse } from './circle-lab.mjs';
 import { berkshireLab, berkshireReverse } from './berkshire-lab.mjs';
 import { math, fitMath } from './math.mjs';
 import { anthropicLab, anthropicReverse } from './anthropic-lab.mjs';
@@ -150,20 +151,21 @@ function render(){
   const spacex=m.method==='spacex';
   const ant=m.method==='anthropic';
   const brk=m.method==='berkshire';
-  const customReverse=brk||tesla||intel||spacex||ant;
+  const circle=m.method==='circle';
+  const customReverse=circle||brk||tesla||intel||spacex||ant;
   const nv=m.method==='nvda', apple=m.method==='apple';
   const ko=m.method==='normalizedEPS';
   const mcd=m.method==='franchise', pe=m.method==='pe', amazon=c.symbol==='AMZN';
-  const tsm=m.method==='adr', msft=c.symbol==='MSFT', lab=brk?berkshireLab:ant?anthropicLab:spacex?spacexLab:intel?intelLab:tesla?teslaLab:nv?nvLab:apple?appleLab:ko?koLab:tsm?tsmLab:msft?msftLab:mcd?mcdLab:null;
+  const tsm=m.method==='adr', msft=c.symbol==='MSFT', lab=circle?circleLab:brk?berkshireLab:ant?anthropicLab:spacex?spacexLab:intel?intelLab:tesla?teslaLab:nv?nvLab:apple?appleLab:ko?koLab:tsm?tsmLab:msft?msftLab:mcd?mcdLab:null;
   const modelUnits=ko||apple?t('美元 / 股','USD per share'):tsm?t('金额用亿新台币，股数用亿股','TWD 100M and shares in 100M'):units;
   const formatSales=tsm?x=>t(x.toFixed(2)+' 万亿新台币','NT$'+x.toFixed(2)+'T'):sales;
   const dividendLab=lab?lab(c,{t,money,pct,tone,sales,equation,units:modelUnits}):null;
   const segment=amazon?m.cases[1]:null;
   const unit=pe||ko||apple||nv?t('远期市盈率','Forward P/E'):rocket?'EV / Revenue':'P/S';
   const cases=[
-    [t('悲观','Bear'),c.low,intel?c.scenarios[0].multiple:customReverse?null:m.low[1]],
-    [t('基准','Base'),c.base,intel?c.scenarios[1].multiple:customReverse?null:m.base],
-    [t('乐观','Bull'),c.high,intel?c.scenarios[2].multiple:customReverse?null:m.high[1]],
+    [t('悲观','Bear'),c.low,(intel||circle)?c.scenarios[0].multiple:customReverse?null:m.low[1]],
+    [t('基准','Base'),c.base,(intel||circle)?c.scenarios[1].multiple:customReverse?null:m.base],
+    [t('乐观','Bull'),c.high,(intel||circle)?c.scenarios[2].multiple:customReverse?null:m.high[1]],
     [t('倍数不变','Constant'),c.flat,c.flatMultiple]
   ];
   const limit=Math.max(.5,...cases.map(([,p])=>Math.abs(p/c.close-1)));
@@ -173,7 +175,7 @@ function render(){
     nv?t(['股价回报','对应股价','所需 PE','13 倍时所需 FY2029 营收'],['Price return','Exit price','Required P/E','FY2029 sales at 13×']):ko?t(['股价回报','对应股价','所需 PE','23 倍时所需营收'],['Price return','Exit price','Required P/E','Sales at 23×']):tsm?t(['股价回报','对应股价','台股 PE','基准 PE 下所需营收'],['Price return','Exit price','TW P/E','Sales at base P/E']):mcd?t(['股价回报','对应股价','所需 PE','基准 PE 下所需系统销售额'],['Price return','Exit price','P/E','System sales at base P/E']):t(['持有期回报','对应股价','所需倍数','基准倍数下所需营收'],['Return','Price','Multiple','Sales at base multiple']),
     ...[0,0.15,0.30].map(r=>[pct(r),money(c.close*(1+r)),c.requiredMultiple(c.close*(1+r)).toFixed(1)+'×',formatSales(c.requiredRevenue(c.close*(1+r)))])
   ];
-  const rule = brk ? 'brkTarget' : ant ? 'antTarget' : spacex ? 'spcxTarget' : intel ? 'intelTarget' : tesla ? 'teslaTarget' : nv ? 'nvTarget' : apple ? 'appleTarget' : ko ? 'koPrice' : tsm ? 'tsPrice' : msft ? 'msftPrice' : mcd ? 'mcdPrice' : amazon ? 'amznPrice' : pe ? 'peTarget' : rocket ? 'parts' : 'equity';
+  const rule = circle ? 'circleTarget' : brk ? 'brkTarget' : ant ? 'antTarget' : spacex ? 'spcxTarget' : intel ? 'intelTarget' : tesla ? 'teslaTarget' : nv ? 'nvTarget' : apple ? 'appleTarget' : ko ? 'koPrice' : tsm ? 'tsPrice' : msft ? 'msftPrice' : mcd ? 'mcdPrice' : amazon ? 'amznPrice' : pe ? 'peTarget' : rocket ? 'parts' : 'equity';
   const initialSales=amazon?segment.aws:m.sales28;
   const amount = n => String(+(n * (en ? 1 : 10)).toFixed(4));
   function substitution(revenue, multiple, margin=m.margin, parts=segment, value=m.investments) {
@@ -196,7 +198,7 @@ function render(){
       ${en&&report.lead?'<p class="lead">'+report.lead+'</p>':''}
       ${report.intro?.map(block).join('')||''}
       ${report.sections.map(chapter).join('')}
-      ${brk?berkshireReverse(c,{t,money,pct,table}):ant?anthropicReverse(c,{t,money,pct,table,sales}):spacex?spacexReverse(c,{t,money,pct,table}):intel?intelReverse(c,{t,money,pct,table,sales}):tesla?fleetReverse(c,{t,money,pct,table}):`<details class="reverse">
+      ${circle?circleReverse(c,{t,money,table,sales}):brk?berkshireReverse(c,{t,money,pct,table}):ant?anthropicReverse(c,{t,money,pct,table,sales}):spacex?spacexReverse(c,{t,money,pct,table}):intel?intelReverse(c,{t,money,pct,table,sales}):tesla?fleetReverse(c,{t,money,pct,table}):`<details class="reverse">
         <summary>${t('不同回报对应的收入与估值倍数','Sales and multiples required for each return')}</summary>
         <p>${t('假设持有到 2027 年底。下表从同一个收盘价出发，分别固定收入或固定倍数，看另一项需要达到多少。最后两列是两条独立路径。','Assume a sale at the end of 2027. The last two columns give alternative paths to each return, holding either forecast sales or the base multiple fixed.')}</p>
         ${nv?`<div class="reverse-rules">
@@ -269,7 +271,7 @@ function render(){
           return `<div class="chart"><span>${label}${mult==null?'':'<small>'+ +mult.toFixed(2)+'×</small>'}</span><div class="track ${tone(r)}" aria-hidden="true"><i style="left:${r<0?50-w:50}%;width:${w}%"></i></div><b>${money(price)}</b><b class="${tone(r)}">${pct(r)}</b></div>`;
         }).join('')}
         ${apple?'<p>'+t('悲观、基准、乐观情景的硬件毛利率分别为 36%、37.5%、39.5%，对应 2028 自然年 EPS 为 $8.96、$10.32、$11.95。下方营收为财年口径。','Hardware margins of 36%, 37.5% and 39.5% imply calendar 2028 EPS of $8.96, $10.32 and $11.95. Sales below are fiscal-year figures.')+'</p>':ko?'<p>'+t('三种情景的 2028 年正常化 EPS 依次为 $3.45、$3.76、$4.00。倍数不变情景使用市场预期 $3.509 和 $3.780。','Normalized 2028 EPS is $3.45, $3.76 and $4.00. The constant multiple case uses consensus EPS of $3.509 and $3.780.')+'</p>':tsm?'<p>'+t('图中倍数均为台股远期 PE。悲观、基准、乐观的 ADR 溢价分别为 0%、5%、8%。倍数不变时沿用收盘汇率、溢价和市场盈利预测。','Multiples refer to Taiwan shares. ADR premiums are 0%, 5% and 8%. The constant case retains closing FX and premium using consensus EPS.')+'</p>':msft?'<p>'+t('悲观、基准、乐观情景的营业利润率依次为 41%、45%、48%。计入的 OpenAI 股权价值分别为 500、1,500、2,400 亿美元。','Bear, base and bull margins are 41%, 45% and 48%. The OpenAI stake contributes $50B, $150B and $240B respectively.')+'</p>':amazon?'<p>'+t('三种情景的 AWS 利润率分别为 31%、36%、39%，非 AWS 为 6%、8%、9%。每股投资价值分别为 $16.64、$33.28、$43.26。','AWS margins are 31%, 36% and 39%. Non-AWS margins are 6%, 8% and 9%. Investments contribute $16.64, $33.28 and $43.26 per share.')+'</p>':pe?'<p>'+t('悲观、基准、乐观情景的营业利润率分别为 29%、33%、36%。倍数不变情景按市场盈利预期计算。','Operating margins are 29%, 33% and 36% in the bear, base and bull cases. Constant P/E uses consensus EPS.')+'</p>':''}
-        ${brk?'<p>'+t('前三档按分部估值。倍数不变情景将当前市净率乘以 2027 年底预计每股净资产 '+money(c.book)+'，单独展示。','The first three cases use a sum of the parts. The separate constant-P/B case applies today’s multiple to projected book value of '+money(c.book)+' per share.')+'</p>':intel?'<p>'+t('三档情景采用正常化盈利。倍数不变情景使用市场预期的调整后 EPS（2027 年 1.77 美元，2028 年 2.95 美元），单独展示。','The three main cases use normalized earnings. The constant multiple case separately uses consensus adjusted EPS of $1.77 for 2027 and $2.95 for 2028.')+'</p>':ant?'<p>'+t('前三档按现金流与终值折现。倍数不变情景使用市场营收预测，假设远期市销率和股数不变，单独展示。','The three main cases discount cash flows and terminal value. The separate constant-P/S case uses consensus revenue and unchanged shares.')+'</p>':(tesla||spacex)?'<p>'+t('前三档使用分部估值。倍数不变情景将 2027 年预期市盈率用于 2028 年市场预期 EPS，不纳入左栏价格区间。','The three main cases use a sum of the parts. The separate constant-P/E case applies the 2027 multiple to consensus 2028 EPS and sits outside the sidebar range.')+'</p>'+(tesla?'<div id="fleet-breakdown"></div>':''):`<p>${mcd?t('中线为零回报。悲观与乐观情景的全系统销售额分别为 ','The centre line is zero return. Bear and bull systemwide sales are '):t('中线为零回报。悲观与乐观情景的营收假设分别为 ','The centre line is zero return. Bear and bull sales are ')}${formatSales(m.low[0])} / ${formatSales(m.high[0])}${rocket?t('（原有业务）',' (legacy business)'):''}${t('。','.')}</p>`}
+        ${circle?'<p>'+t('前三档用 2027 年正常化 EPS，年均 USDC 分别为 800、800、900 亿枚。倍数不变情景将 2026 年调整后预期 PE 乘以 2027 年调整后预期 EPS，单独展示。','The first three cases use normalized 2027 EPS with $80B, $80B and $90B in average USDC. The separate constant case applies the 2026 adjusted consensus P/E to adjusted 2027 consensus EPS.')+'</p>':brk?'<p>'+t('前三档按分部估值。倍数不变情景将当前市净率乘以 2027 年底预计每股净资产 '+money(c.book)+'，单独展示。','The first three cases use a sum of the parts. The separate constant-P/B case applies today’s multiple to projected book value of '+money(c.book)+' per share.')+'</p>':intel?'<p>'+t('三档情景采用正常化盈利。倍数不变情景使用市场预期的调整后 EPS（2027 年 1.77 美元，2028 年 2.95 美元），单独展示。','The three main cases use normalized earnings. The constant multiple case separately uses consensus adjusted EPS of $1.77 for 2027 and $2.95 for 2028.')+'</p>':ant?'<p>'+t('前三档按现金流与终值折现。倍数不变情景使用市场营收预测，假设远期市销率和股数不变，单独展示。','The three main cases discount cash flows and terminal value. The separate constant-P/S case uses consensus revenue and unchanged shares.')+'</p>':(tesla||spacex)?'<p>'+t('前三档使用分部估值。倍数不变情景将 2027 年预期市盈率用于 2028 年市场预期 EPS，不纳入左栏价格区间。','The three main cases use a sum of the parts. The separate constant-P/E case applies the 2027 multiple to consensus 2028 EPS and sits outside the sidebar range.')+'</p>'+(tesla?'<div id="fleet-breakdown"></div>':''):`<p>${mcd?t('中线为零回报。悲观与乐观情景的全系统销售额分别为 ','The centre line is zero return. Bear and bull systemwide sales are '):t('中线为零回报。悲观与乐观情景的营收假设分别为 ','The centre line is zero return. Bear and bull sales are ')}${formatSales(m.low[0])} / ${formatSales(m.high[0])}${rocket?t('（原有业务）',' (legacy business)'):''}${t('。','.')}</p>`}
       </section>
       <section class="panel lab">
         <div class="top"><h3>${t('调整假设','Test assumptions')}</h3><button type="button" id="reset">${t('恢复基准','Reset')}</button></div>

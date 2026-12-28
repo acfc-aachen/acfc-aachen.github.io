@@ -1,3 +1,4 @@
+import { circleReport } from './circle.mjs';
 import { berkshireReport } from './berkshire.mjs';
 import { anthropicReport } from './anthropic.mjs';
 import { spacexReport } from './spacex.mjs';
@@ -313,6 +314,7 @@ export function research(en) {
     shares:[t('股本变化','Share count'),'https://stockanalysis.com/stocks/rklb/statistics/'],
     rHistory:[t('历年市销率','Historical P/S'),'https://stockanalysis.com/stocks/rklb/financials/ratios/']
   };
+  const circle=circleReport(en);
   const brk=berkshireReport(en);
   const ant=anthropicReport(en);
   const spacex=spacexReport(en);
@@ -320,5 +322,5 @@ export function research(en) {
   const tesla=teslaReport(en);
   const nv=nvidiaReport(en);
   const google=alphabetReport(en), amazon=amazonReport(en), mcd=mcdReport(en), msft=msftReport(en), tsm=tsmReport(en), ko=koReport(en), apple=appleReport(en);
-  return { ...(en ? english : excerpts), GOOGL:google.report, AMZN:amazon.report, MCD:mcd.report, MSFT:msft.report, TSM:tsm.report, KO:ko.report, AAPL:apple.report, NVDA:nv.report, TSLA:tesla.report, INTC:intel.report, 'BRK.B':brk.report, ANT:ant.report, SPCX:spacex.report, references:{...brk.references,...ant.references,...spacex.references,...intel.references,...tesla.references,...nv.references,...apple.references,...ko.references,...references,...google.references,...amazon.references,...mcd.references,...msft.references,...tsm.references} };
+  return { ...(en ? english : excerpts), GOOGL:google.report, AMZN:amazon.report, MCD:mcd.report, MSFT:msft.report, TSM:tsm.report, KO:ko.report, AAPL:apple.report, NVDA:nv.report, TSLA:tesla.report, INTC:intel.report, 'BRK.B':brk.report, CRCL:circle.report, ANT:ant.report, SPCX:spacex.report, references:{...circle.references,...brk.references,...ant.references,...spacex.references,...intel.references,...tesla.references,...nv.references,...apple.references,...ko.references,...references,...google.references,...amazon.references,...mcd.references,...msft.references,...tsm.references} };
 }

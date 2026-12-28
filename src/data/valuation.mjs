@@ -1,3 +1,4 @@
+import { circleModel, circleQuote, calculateCircle } from './circle-model.mjs';
 import { berkshireModel, calculateBerkshire } from './berkshire-model.mjs';
 import { anthropicModel, calculateAnthropic } from './anthropic-model.mjs';
 import { spacexModel, calculateSpacex } from './spacex-model.mjs';
@@ -18,7 +19,7 @@ export const coverage = [
   ['SPCX','SpaceX',155.15], ['AMZN','Amazon',274.21], ['GOOGL','Alphabet (Google)',292.91],
   ['MSFT','Microsoft',466.63], ['NVDA','NVIDIA',141.83], ['AAPL','Apple',345.67],
   ['TSM','TSMC ADR',348.11], ['BRK.B','Berkshire Hathaway B',587.84],
-  ['MCD',"McDonald’s",287.03], ['KO','Coca-Cola',94.07]
+  ['MCD',"McDonald’s",287.03], ['KO','Coca-Cola',94.07], circleQuote
 ];
 export const models = {
   MSFT: {
@@ -32,7 +33,7 @@ export const models = {
   KO:koModel,
   AAPL:appleModel,
   NVDA:nvModel,
-  'BRK.B':berkshireModel,
+  'BRK.B':berkshireModel, CRCL:circleModel,
   ANT:anthropicModel,
   SPCX:spacexModel,
   INTC:intelModel,
@@ -64,6 +65,7 @@ export const models = {
 };
 export function calculate([symbol,name,close]) {
   const m=models[symbol];
+  if (m===circleModel) return calculateCircle([symbol,name,close]);
   if (m===berkshireModel) return calculateBerkshire([symbol,name,close]);
   if (m===anthropicModel) return calculateAnthropic([symbol,name,close]);
   if (m===spacexModel) return calculateSpacex([symbol,name,close]);
@@ -111,6 +113,8 @@ export function valuationBand({low, base, high, close}) {
 export function formulaRules(en) {
   const t = (zh, english) => en ? english : zh;
   return {
+    circleNet:['NI = (B × y × r + A − C + I) × (1 − t)',t('年均 USDC 余额乘以储备收益率和净留存率，加其他业务净贡献，减营业费用，加自有资金收益，最后扣税。亏损时不计税盾。','Multiply average USDC by yield and retention. Add other contribution and treasury interest, deduct operating costs and tax. Losses receive no tax benefit.')],
+    circleTarget:['P[2027] = {NI[2027] × PE|N[2027]}',t('正常化净利润乘以市盈率得到股权价值，再除以预计稀释股数。','Multiply normalized earnings by P/E for equity value, then divide by forecast diluted shares.')],
     brkTarget:['P[2027] = {V[Financial] + V[Float] + ∑[i] NI[i,2028] M[i] − V[HQ]|N[2027]}',t('净金融资产加浮存金融资优势和四项业务的股权价值，减总部成本现值，再除以 B 类等效股数。','Add net financial assets, the funding advantage and four operating businesses. Deduct headquarters costs and divide by equivalent Class B shares.')],
     antTarget:['P[2027] = {EV[2027] + NetCash[2027]|Shares[2027]}',t('企业价值为四年自由现金流和终值的折现之和。加上净现金，再除以经济稀释股数。','Discount four years of free cash flow and the terminal value. Add net cash and divide by diluted shares.')],
     spcxTarget:['P[2027] = {EV[Space] + EV[Connectivity] + EV[SI] − NetDebt[2027]|Shares[2027]}',t('三个部门的企业价值之和减去净债务，再除以经济稀释股数。','Subtract net debt from the three segment values and divide by diluted shares.')],
