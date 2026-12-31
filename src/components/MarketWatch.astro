@@ -534,6 +534,100 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
       </article>
 
       <div class="section-label macro-label"><span>05</span><h2>{en ? 'Macro environment' : '宏观环境'}</h2><div></div></div>
+      <article id="credit-spread" class="panel">
+        <div class="panel-heading">
+          <div>
+            <span class="panel-kicker">FRED / BAMLH0A0HYM2</span>
+            <h2>{en ? 'US high yield credit spread' : '美国高收益债信用利差'}</h2>
+            <p>{en ? 'Extra yield over US Treasuries, adjusted for bond options. A wider spread means investors demand more compensation for risk.' : '扣除债券内含期权影响后，高收益债相对美债的额外收益率。利差扩大，说明投资者要求更高的风险补偿。'}</p>
+          </div>
+          <div class="fear-source"><a href="https://fred.stlouisfed.org/series/BAMLH0A0HYM2" target="_blank" rel="noopener noreferrer">{en ? 'View chart on FRED ↗' : '查看 FRED 官方走势 ↗'}</a></div>
+        </div>
+        <div class="oas-tools">
+          <a download href="https://fred.stlouisfed.org/graph/fredgraph.csv?id=BAMLH0A0HYM2" target="_blank" rel="noopener noreferrer">{en ? 'Get CSV from FRED ↗' : '从 FRED 下载 CSV ↗'}</a>
+          <label>{en ? 'Import local CSV' : '导入本地 CSV'}<input type="file" accept=".csv,text/csv" /></label>
+        </div>
+        <p class="oas-note">{en ? 'ICE Data Indices via FRED · For personal analysis. Files stay in this tab. Import again to refresh.' : '数据源为 ICE Data Indices，经 FRED 提供。仅供个人分析，文件只在本页处理。重新导入即可更新。'}</p>
+        <p role="status"></p>
+        <div class="oas-results" hidden>
+          <div class="oas-stats">
+            <div>{en ? 'Last observation' : '文件末次观测'}<strong></strong></div>
+            <div>{en ? 'Change over 5 observations' : '较 5 个观测期前'}<strong></strong></div>
+            <div>{en ? 'Change over 20 observations' : '较 20 个观测期前'}<strong></strong></div>
+          </div>
+          <svg viewBox="0 0 640 160" role="img" aria-label={en ? 'Spread in percent over the imported period' : '导入区间的信用利差走势，单位为百分比'}></svg>
+        </div>
+      </article>
+      <script is:inline>
+        (() => {
+          const root = document.getElementById('credit-spread');
+          const input = root.querySelector('input');
+          const status = root.querySelector('[role=status]');
+          const results = root.querySelector('.oas-results');
+          const en = document.documentElement.lang.startsWith('en');
+          input.onchange = async () => {
+            const file = input.files[0];
+            if (!file) return;
+            input.disabled = true;
+            results.hidden = true;
+            status.textContent = '';
+            try {
+              if (file.size > 2000000) throw Error();
+              const [head, ...rows] = (await file.text()).trim().split(/\r?\n/);
+              const split = line => line.split(',').map(s => s.trim().replace(/^"|"$/g, ''));
+              const names = split(head);
+              const col = names.indexOf('BAMLH0A0HYM2');
+              if (col < 1 || !/^(observation_date|date)$/i.test(names[0])) throw Error();
+              const data = new Map();
+              for (const row of rows) {
+                if (!row.trim()) continue;
+                const fields = split(row);
+                const date = fields[0], raw = fields[col];
+                if (raw === '.' || raw === '') continue;
+                if (!/^\d{4}-\d\d-\d\d$/.test(date) || new Date(date).toISOString().slice(0,10) !== date ||
+                    !/^\d+(\.\d+)?$/.test(raw) || !Number.isFinite(+raw)) throw Error();
+                data.set(date, Math.round(+raw * 100));
+              }
+              if (!data.size || data.size > 30000) throw Error();
+              const dates = [...data.keys()].sort();
+              const values = dates.map(d => data.get(d));
+              const last = values.at(-1);
+              const delta = n => {
+                if (values.length <= n) return '—';
+                const diff = last - values.at(-1-n);
+                return (diff > 0 ? '+' : '') + diff + ' bp';
+              };
+              const stats = results.querySelectorAll('strong');
+              stats[0].textContent = (last/100).toFixed(2) + '% · ' + last + ' bp';
+              stats[1].textContent = delta(5);
+              stats[2].textContent = delta(20);
+              status.textContent = dates[0] + ' — ' + dates.at(-1);
+              const svg = results.querySelector('svg');
+              svg.replaceChildren();
+              const add = (name, attrs, label = '') => {
+                const node = document.createElementNS('http://www.w3.org/2000/svg',name);
+                for (const [k,v] of Object.entries(attrs)) node.setAttribute(k,v);
+                node.textContent = label;
+                svg.append(node);
+              };
+              const lo = Math.min(...values), hi = Math.max(lo+2, ...values);
+              for (let i=0; i<=2; i++) {
+                const y = 16 + 64*i;
+                add('line',{x1:72,x2:632,y1:y,y2:y,stroke:'#dbe5ed'});
+                add('text',{x:0,y:y+5,fill:'#536780','font-size':16},((hi-(hi-lo)*i/2)/100).toFixed(2)+'%');
+              }
+              const start = Date.parse(dates[0]), span = Date.parse(dates.at(-1))-start || 1;
+              const points = values.map((v,i) => [72+560*(Date.parse(dates[i])-start)/span,144-128*(v-lo)/(hi-lo)]);
+              add('polyline',{points:points.join(' '),fill:'none',stroke:'#1669ad','stroke-width':2});
+              const [cx,cy] = points.at(-1);
+              add('circle',{cx,cy,r:4,fill:'#1669ad'});
+              results.hidden = false;
+            } catch {
+              status.textContent = en ? 'Select an original FRED CSV for BAMLH0A0HYM2 (up to 2 MB).' : '请选择 FRED 原始 CSV，须包含 BAMLH0A0HYM2 列且不超过 2 MB。';
+            } finally { input.value = ''; input.disabled = false; }
+          };
+        })();
+      </script>
       <article class="panel macro-panel">
         <div class="panel-heading">
           <div><span class="panel-kicker">{t.macroKicker}</span><h2>{t.macroTitle}</h2><p>{t.macroSub}</p></div>
@@ -789,4 +883,17 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
   @media(max-width:1100px){.debt-company-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.debt-row{grid-template-columns:95px 95px 90px minmax(0,1fr) 60px}.debt-summary{grid-template-columns:1fr 1fr}.debt-summary>div{min-height:96px}}
   @media(max-width:760px){.debt-label{margin-top:36px}.ai-debt-panel{padding:16px}.ai-debt-panel>.panel-heading{flex-direction:column}.debt-company-grid{grid-template-columns:1fr 1fr}.debt-table{overflow-x:auto}.debt-row{min-width:720px}.debt-method{grid-template-columns:28px 1fr}.debt-summary{grid-template-columns:1fr 1fr}.debt-summary>div{padding:14px}.debt-total strong{font-size:36px}}
   @media(max-width:470px){.debt-company-grid{grid-template-columns:1fr}.debt-summary{grid-template-columns:1fr}.debt-summary>div{min-height:82px}.debt-method{padding:14px}}
+  #credit-spread{margin-bottom:22px;padding:clamp(16px,3vw,30px);scroll-margin-top:90px}
+  #credit-spread .panel-heading{flex-wrap:wrap;gap:14px}
+  #credit-spread .panel-heading>div:first-child{flex:1 1 420px}
+  #credit-spread .oas-tools,#credit-spread .oas-stats{display:flex;flex-wrap:wrap;gap:12px;margin:18px 0 12px;font-size:14px;color:#425b72}
+  #credit-spread .oas-tools>*{position:relative;border-radius:6px;padding:10px 14px;background:#e8f2fc;color:#15558a;font-weight:600;cursor:pointer;overflow:hidden}
+  #credit-spread .oas-tools label{background:#15558a;color:white}
+  #credit-spread label:focus-within{outline:3px solid #61aaff}
+  #credit-spread input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+  #credit-spread p{font-size:14px;line-height:1.6;color:#536780}
+  #credit-spread [role=status]:not(:empty){margin-top:16px;font-weight:600}
+  #credit-spread .oas-stats div{flex:1 1 155px}
+  #credit-spread strong{display:block;color:#173c60;font-size:21px;margin-top:5px}
+  #credit-spread svg{display:block;width:100%;max-width:920px;margin:auto;height:auto}
 </style>
