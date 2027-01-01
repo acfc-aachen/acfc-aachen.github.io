@@ -324,6 +324,19 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
       </article>
       </div>
 
+      <a class="avi-link compare-link" href={en ? '/en/market-watch/compare/' : '/market-watch/compare/'}>
+        <div><span class="panel-kicker">SPY　/　QQQ　/　IWM</span>
+          <h3>{en ? 'US ETF comparison' : '美股 ETF 三屏联动'}</h3>
+          <small>{en ? 'Daily candles · Breadth · Williams Vix Fix · Fear & Greed' : '日 K 与成交量 · 均线广度 · Williams Vix Fix · 恐慌与贪婪'}</small>
+        </div>
+        <svg viewBox="0 0 230 52" width="100%" aria-hidden="true">
+          {[0,1,2].map(n=><g transform={'translate('+n*80+' 0)'}>
+            <path d="M0 39 L10 23 19 29 30 7 40 14 50 38 60 26 70 30" fill="none" stroke="#1465c0" stroke-width="2"/>
+            <path d="M0 42 Q21 19 35 33 T70 36" fill="none" stroke="#e65d8c" stroke-width="2"/>
+          </g>)}
+        </svg>
+        <strong>{en ? 'Open charts' : '打开联动图表'} →</strong>
+      </a>
       <Zweig en={en} data={marketData.zbt} />
 
       <div id="market-valuation" class="section-label data-label"><span>02</span><h2>{t.valuationCross}</h2><div></div></div>
@@ -830,6 +843,7 @@ const macroLabel = growthValue === null || inflationValue === null ? (en ? 'Data
 <style is:global>
   .watch-body a.avi-link{display:grid;grid-template-columns:1fr minmax(200px,28%) auto;gap:6%;align-items:center;margin-bottom:14px;padding:22px 26px;background:linear-gradient(110deg,#fff 40%,#edf6ff);border:1px solid #c9dced;border-radius:16px;transition:border-color .15s}
   .watch-body a.avi-link:hover,.watch-body a.avi-link:focus-visible{border-color:var(--watch-cyan);opacity:1}
+  .watch-body a.compare-link{margin-top:16px}.compare-link svg{max-width:230px}
   .avi-link h3{margin:5px 0;font-size:21px;letter-spacing:-.4px}.avi-link small{font-size:12px;color:#516779;font-weight:450}.avi-link strong{color:#0065c7;font-size:14px}
   .avi-meter b{font-size:30px;font-variant-numeric:tabular-nums}.avi-meter span{margin-left:12px;color:#126957;font-size:13px;font-weight:600}.avi-meter div{margin-top:8px;position:relative;height:6px;border-radius:4px;background:linear-gradient(90deg,#209c82,#99d5c1,#e1e6e9,#e9b376,#cf5362)}.avi-meter i{position:absolute;top:50%;transform:translate(-50%,-50%);width:12px;height:12px;background:#102d49;border:2px solid white;border-radius:50%;box-shadow:0 1px 5px #0f37504d}
   @media(max-width:780px){.watch-body a.avi-link{padding:18px;grid-template-columns:1fr;gap:14px}.avi-link h3{font-size:19px}.avi-meter b{font-size:25px}}

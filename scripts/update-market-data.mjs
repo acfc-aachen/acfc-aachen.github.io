@@ -1,3 +1,4 @@
+import { funds, bars, holdings, snapshot } from './compare.mjs';
 import { refreshEquities } from './equity-closes.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -103,13 +104,13 @@ const fetchConstituents = async () => {
   return unique;
 };
 
-const fetchYahooChart = async (symbol, range = '6mo') => {
+const fetchYahooChart = async (symbol, range = '6mo', attempts = 3) => {
   const yahooSymbol = symbol.endsWith('.SS') ? symbol : symbol.replaceAll('.', '-');
   const period = typeof range === 'string' ? 'range=' + range
     : 'period1=' + Math.floor(range.start / 1000) + '&period2=' + Math.floor(Date.parse(fetchedAt) / 1000);
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?${period}&interval=1d&events=history`;
   let lastError;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
       const raw = await requestJson(url, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; ACFC-Market-Watch/1.0)' } });
       const result = raw?.chart?.result?.[0];
@@ -119,12 +120,13 @@ const fetchYahooChart = async (symbol, range = '6mo') => {
         meta: result.meta,
         interval: result.meta?.dataGranularity,
         timestamps: result.timestamp,
+        quote: result.indicators?.quote?.[0],
         closes: result.indicators?.quote?.[0]?.close ?? [],
         adjustedCloses: result.indicators?.adjclose?.[0]?.adjclose ?? [],
       };
     } catch (error) {
       lastError = error;
-      if (attempt < 2) await delay(350 * (attempt + 1));
+      if (attempt + 1 < attempts) await delay(350 * (attempt + 1));
     }
   }
   throw lastError;
@@ -405,4 +407,52 @@ catch(e){
 }
 const equities = await refreshEquities(previous.equities, fetchYahooChart, fetchedAt);
 console.log('Equity closes', Object.entries(equities).map(([s,q])=>s+' '+q.date+(q.stale?' cached':'')).join(', '));
-await fs.writeFile(outputPath, `${JSON.stringify({ version: 2, generatedAt: fetchedAt, equities, cnn, macro, shillerCape, breadth, zbt, goldDebt, eurUsd, qqq, indexYtd, aiDebt }, null, 2)}\n`, 'utf8');
+// Keep the three-panel comparison in the existing Actions cache.
+const seed = JSON.parse(await fs.readFile(path.join(root,'src/data/compare-seed.json'),'utf8'));
+const compare = {};
+for (const symbol of funds) {
+  const prior = previous.compare?.[symbol] ?? seed[symbol];
+  try {
+    const chart = await fetchYahooChart(symbol,'2y');
+    const end = bars(chart,fetchedAt).at(-1)?.[0];
+    if (!end || end < prior.rows.at(-1)[0]) throw Error('Stale trading calendar');
+    const key = symbol==='SPY' ? 'sp500' : 'nasdaq100';
+    let members = {names:[],date:null};
+    const unchanged = end===prior.rows.at(-1)[0] && prior.rows.at(-1)[11]!=null;
+    if (!unchanged) {
+      try {
+        if (symbol==='IWM') {
+          const resp=await fetch('https://www.ishares.com/us/products/239710/ishares-russell-2000-etf/latest-holdings.csv',{signal:AbortSignal.timeout(20000)});
+          if (!resp.ok) throw Error('IWM holdings '+resp.status);
+          members=holdings(await resp.text());
+        } else {
+          const lists=zbt?.lists?.[key]??{};
+          const date=Object.keys(lists).sort().filter(d=>d<=end.slice(0,7)).at(-1);
+          if (!date) throw Error('No constituent list');
+          members={date,names:lists[date]};
+        }
+      } catch(e) { console.warn('Comparison membership',symbol,errorText(e)); }
+      // Only request charts not already available from the breadth and ZBT jobs.
+      // Bound the runtime and stop issuing requests after repeated source failures.
+      const deadline=Date.now()+360000;
+      let failures=0;
+      await pool(members.names.filter(s=>!zbtPrices.has(s)),6,async s=>{
+        if(Date.now()>deadline || failures>100) return;
+        try { zbtPrices.set(s,closes(await fetchYahooChart(s,'2y',1))); }
+        catch { failures++; }
+      });
+    }
+    const next=snapshot(symbol,chart,fetchedAt,members,zbtPrices,cnn.history??[],prior);
+    if (!members.names.length) {
+      next.date=prior.date;
+      next.count=prior.count;
+      if (unchanged) next.reused=prior.reused;
+    }
+    compare[symbol]=next;
+    console.log('Comparison',symbol,end,next.rows.at(-1).slice(9));
+  } catch(e) {
+    console.warn('Comparison cached',symbol,errorText(e));
+    compare[symbol]={...prior,stale:true};
+  }
+}
+await fs.writeFile(outputPath, `${JSON.stringify({ version: 2, generatedAt: fetchedAt, compare, equities, cnn, macro, shillerCape, breadth, zbt, goldDebt, eurUsd, qqq, indexYtd, aiDebt }, null, 2)}\n`, 'utf8');

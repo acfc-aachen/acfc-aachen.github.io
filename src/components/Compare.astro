@@ -1,0 +1,135 @@
+---
+import market from '../data/market-watch.json';
+import seed from '../data/compare-seed.json';
+const {en}=Astro.props;
+const t=(a:string,b:string)=>en?b:a;
+const data=(market as any).compare??seed;
+const title=t('美股 ETF 三屏联动','US ETF comparison');
+const funds=['SPY','QQQ','IWM'];
+const labels=['S&P 500','Nasdaq-100','Russell 2000'];
+const end=funds.map(k=>data[k].rows.at(-1)[0]).sort()[0];
+---
+<!doctype html>
+<html lang={en?'en':'zh-CN'}>
+<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>{title} · ACFC</title></head>
+<body>
+<header>
+  <a class="brand" href={en?'/en/market-watch/':'/market-watch/'} aria-label={t('返回市场监控','Back to Market Watch')}>
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4l-6 6 6 6"/></svg>ACFC
+  </a>
+  <h1>{title}</h1>
+  <span class="live">{t('延迟日线','Delayed · 1D')} · USD</span>
+  <div class="tools">
+    <div class="ranges">{['1M','3M','6M','1Y'].map((v,i)=><button data-length={[21,63,126,252][i]} aria-pressed={i===3}>{v}</button>)}</div>
+    <button id="signals" aria-pressed="false">{t('观察信号','Signals')}</button>
+    <button id="help">{t('指标说明','Guide')}</button>
+    <a href={en?'/market-watch/compare/':'/en/market-watch/compare/'}>{en?'中文':'EN'}</a>
+  </div>
+</header>
+<nav>{funds.map((s,i)=><button aria-pressed={i===0} data-tab={s}>{s}</button>)}</nav>
+<main data-payload={JSON.stringify(data)}>
+{funds.map((s,i)=>
+  <section class:list={{active:i===0}} data-symbol={s}>
+    <div class="ticker">
+      <div class="name"><h2>{s}</h2><span>{labels[i]}</span><small>{data[s].stale?t('缓存','Cached'):'1D'}</small></div>
+      <div class="quote"><b></b><em></em></div>
+      <div class="ohlc"></div>
+    </div>
+    <div class="panes">
+      <div class="price"><canvas></canvas><div class="vol"></div></div>
+      <div><div class="caption"><strong>{t('均线广度','Breadth')}</strong>
+        {[20,50,200].map(n=><button data-ma={n} aria-pressed="true"><i></i>{n}D <b></b></button>)}</div><canvas></canvas></div>
+      <div><div class="caption"><strong>Williams Vix Fix</strong><span class="wv"></span></div><canvas></canvas></div>
+      <div><div class="caption"><strong>CNN Fear &amp; Greed</strong><span class="fear"></span></div><canvas></canvas></div>
+      <div class="axis"></div><div class="cursor" hidden></div>
+    </div>
+  </section>)}
+</main>
+<footer>
+  <output>{end}</output>
+  <input type="range" min="0" max="251" value="251" aria-label={t('联动交易日','Linked session')}/>
+  <button id="reset">{t('最新','Latest')} ↗</button>
+  <span>{t('移动查看 · 点击锁定 · ← → 切换日期','Hover to inspect · Click to pin · ← → to step')}</span>
+</footer>
+<dialog>
+  <form method="dialog"><button aria-label={t('关闭','Close')}>×</button></form>
+  <h2>{t('指标与数据来源','Indicators and sources')}</h2>
+  <p>{t('三栏使用同一交易日。1M、3M、6M、1Y 分别显示最近 21、63、126、252 个交易日。灰色量柱为成交量，绿色曲线为 20 日均量。价格为拆股调整后的延迟日线，不含分红再投资。','Columns share a session. The ranges use 21, 63, 126 or 252 sessions. Grey bars show volume and the green line is its 20-day mean. Delayed prices reflect splits, without dividend reinvestment.')}</p>
+  <h3>{t('均线广度 · 15% / 85%','Breadth · 15% / 85%')}</h3>
+  <p>{t('收盘价严格高于对应简单移动均线的股票占比。点击图例可同步隐藏或显示曲线。按最近可得成分名单回算，存在幸存者偏差。IWM 使用基金股票持仓近似小盘指数。仅计算窗口数据完整的股票，覆盖不足 90% 时留空或保留同日缓存。','Share of stocks closing above each simple moving average. Toggle the legends across all panels. Latest available lists are applied retrospectively, introducing survivorship bias. IWM equity holdings proxy the small-cap index. Complete windows only. Below 90% coverage, use a cached value for that date or leave a gap.')}</p>
+  {funds.map(s=><div class="info">{s} · {data[s].date} · {data[s].count} {t('只证券','securities')} {data[s].reused?t('· 含历史缓存','· includes cached history'):''}</div>)}
+  <h3>Williams Vix Fix</h3>
+  <p>{t('（22 日最高收盘价 − 当日最低价）÷ 22 日最高收盘价 × 100。达到 20 日均值加两倍总体标准差，或达到 50 日峰值的 85% 时标绿。','100 × (highest close in 22 sessions − low) / highest close in 22 sessions. Green at or above the 20-day mean plus two population standard deviations or 85% of the 50-day maximum.')}</p>
+  <h3>CNN Fear &amp; Greed</h3>
+  <p>{t('全市场共用同一情绪指数。低于 25 标红，高于 75 标绿。数据缺失不插值。','All three ETFs share the same sentiment indicator. Red below 25, green above 75. Missing observations are left blank.')}</p>
+  <h3>{t('ACFC 观察信号（可选）','Optional ACFC signal')}</h3>
+  <p>{t('蓝色箭头表示 CNN 从低于 25 回到 25 或以上，且该 ETF 此前 5 个交易日至少一次出现绿色 WVF 柱。按当日收盘后数据标注，仅供研究，不代表真实买卖或原图策略。','A blue arrow marks CNN recovering to 25 or above from below 25 when at least one of the preceding five sessions had a green WVF bar. End-of-day research only. These are not trades or the original strategy.')}</p>
+  <div class="sources"><a href="https://finance.yahoo.com/quote/SPY/history/">Yahoo Finance ↗</a><a href="https://github.com/yfiua/index-constituents">yfiua ↗</a><a href="https://www.ishares.com/us/products/239710/ishares-russell-2000-etf">iShares ↗</a><a href="https://www.cnn.com/markets/fear-and-greed">CNN ↗</a></div>
+</dialog>
+<script>import '../scripts/compare.js';</script>
+</body></html>
+<style is:global>
+*{box-sizing:border-box}
+body{margin:0;background:#dce2e9;color:#152239;font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+a,button{font:inherit;font-weight:600;color:inherit;text-decoration:none;cursor:pointer}
+button{border:0;background:transparent;padding:7px 10px;border-radius:6px;white-space:nowrap}
+a:hover,button:hover{color:#1264c6}
+button[aria-pressed=true]:not([data-ma]){background:#e6f0ff;color:#075eca}
+header,.brand,.tools,.ranges,footer,.ticker,.name,.quote,.caption,nav,.sources{display:flex;align-items:center}
+header,footer{background:white;gap:16px;padding:0 18px}
+header{height:58px;border-bottom:1px solid #dce2e9}
+.brand{font-size:17px;font-weight:800;letter-spacing:-.6px;color:#0c55ac;gap:3px}
+h1,h2,h3{margin:0}
+h1{font-size:16px;padding-left:16px;border-left:1px solid #dce2e9}
+.live,footer span{font-size:12px;color:#657389}
+.tools{margin-left:auto;gap:8px}
+.ranges{padding:3px;background:#f4f6fa;border-radius:8px}
+.ranges button{padding:6px 12px}
+.tools a{border-left:1px solid #dce2e9;padding-left:16px}
+nav{display:none}
+main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;height:max(712px,calc(100dvh - 103px))}
+section{min-height:0;background:white;display:flex;flex-direction:column;min-width:0}
+.ticker{padding:12px 15px 6px;flex-wrap:wrap;justify-content:space-between;gap:6px}
+.name,.quote{gap:8px}
+.name h2,.quote b{font-size:20px;letter-spacing:-.6px}
+.name span,.ohlc{color:#677586;font-size:12px}
+.name small{background:#eef2f6;border-radius:4px;padding:2px 4px;color:#546781}
+em{font:600 12px Arial}
+.ohlc{width:100%;display:flex;gap:9px;white-space:nowrap}
+.ohlc b{font-weight:500;color:#25364d}
+.panes{position:relative;display:grid;grid-template-rows:43fr 23fr 16fr 18fr 24px;flex:1;min-height:0}
+.panes>div:not(.cursor){min-height:0;position:relative;border-bottom:1px solid #dce2e9}
+canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:pan-y;cursor:crosshair}
+.caption,.vol{position:absolute;z-index:1;top:7px;left:14px;gap:10px;font-size:12px;pointer-events:none}
+.vol{top:auto;bottom:22%;font-size:11px;color:#647286}
+.caption button{font-size:11px;padding:2px 0;pointer-events:auto;font-weight:500}
+.caption button[aria-pressed=false]{opacity:.4;text-decoration:line-through}
+i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;background:currentColor}
+.caption span{font-weight:700}
+.axis span{position:absolute;transform:translateX(-50%);font:11px/23px Arial;color:#637286}
+.cursor{position:absolute;z-index:2;top:0;bottom:24px;width:0;border-left:1px dashed #344966;pointer-events:none}
+footer{height:45px}
+output{font-weight:650;color:#0e59ad;min-width:84px}
+input{flex:1;accent-color:#196cc9;cursor:pointer;min-width:45px}
+dialog{max-width:min(550px,94vw);max-height:88dvh;border:0;border-radius:16px;padding:26px;color:#152239;line-height:1.6}
+dialog::backdrop{background:#12233e55}
+form{float:right}form button{font-size:24px;padding:0 8px}
+dialog p,.info{color:#53647a}
+dialog h3{margin-top:16px}
+.sources{flex-wrap:wrap;gap:14px;margin-top:18px;color:#075eca}
+@media(min-width:1000px) and (max-width:1230px){.caption{gap:6px;left:8px;font-size:11px}.caption button{font-size:10px}.ohlc{gap:5px;font-size:11px}.ticker{padding-inline:9px}.name span{font-size:11px}.name,.quote{gap:4px}.quote b,.name h2{font-size:17px}}
+@media(max-width:999px){
+  nav{display:flex;gap:6px;background:white;padding:6px 10px;border-bottom:1px solid #dce2e9}
+  nav button{flex:1}
+  header{height:auto;flex-wrap:wrap;gap:8px;padding:8px 10px}
+  .tools{width:100%;justify-content:space-between;margin:0;gap:2px;font-size:12px}
+  .ranges button,#help,#signals{padding:6px 7px}
+  .tools a{padding-left:6px}
+  .live{margin-left:auto;font-size:10px}
+  h1{font-size:14px;padding-left:8px}
+  section:not(.active),footer span{display:none}
+  main{grid-template-columns:100%;height:max(610px,calc(100dvh - 174px))}
+  footer{gap:8px;padding:0 10px;border-top:1px solid #dce2e9}
+}
+@media(max-width:419px){.caption{gap:6px;left:8px;font-size:11px}.caption button{font-size:10px}.ohlc{font-size:10px;gap:6px}.name,.quote{gap:5px}.name h2,.quote b{font-size:17px}.ticker{padding-inline:9px}.live{font-size:9px}}
+</style>
