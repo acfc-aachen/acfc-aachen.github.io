@@ -1,4 +1,6 @@
 ---
+import '../styles/global.css';
+import SiteHeader from './SiteHeader.astro';
 import market from '../data/market-watch.json';
 import seed from '../data/compare-seed.json';
 const {en}=Astro.props;
@@ -11,23 +13,22 @@ const end=funds.map(k=>data[k].rows.at(-1)[0]).sort()[0];
 ---
 <!doctype html>
 <html lang={en?'en':'zh-CN'}>
-<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>{title} · ACFC</title></head>
+<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>{title} · ACFC</title><link rel="icon" href="/favicon.png" type="image/png" /><link rel="apple-touch-icon" href="/acfc-logo.png" /></head>
 <body>
-<header>
-  <a class="brand" href={en?'/en/market-watch/':'/market-watch/'} aria-label={t('返回市场监控','Back to Market Watch')}>
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4l-6 6 6 6"/></svg>ACFC
-  </a>
+<a class="skip" href="#charts">{t('跳至图表','Skip to charts')}</a>
+<SiteHeader en={en} market />
+<div class="comparison">
+<div class="toolbar">
   <h1>{title}</h1>
   <span class="live">{t('延迟日线','Delayed · 1D')} · USD</span>
   <div class="tools">
     <div class="ranges">{['1M','3M','6M','1Y','2Y','5Y'].map((v,i)=><button data-length={[21,63,126,252,504,0][i]} aria-pressed={i===3}>{v}</button>)}</div>
     <button id="signals" aria-pressed="false">{t('观察信号','Signals')}</button>
     <button id="help">{t('指标说明','Guide')}</button>
-    <a href={en?'/market-watch/compare/':'/en/market-watch/compare/'}>{en?'中文':'EN'}</a>
   </div>
-</header>
-<nav>{funds.map((s,i)=><button aria-pressed={i===0} data-tab={s}>{s}</button>)}</nav>
-<main data-payload={JSON.stringify(data)}>
+</div>
+<nav class="tabs">{funds.map((s,i)=><button aria-pressed={i===0} data-tab={s}>{s}</button>)}</nav>
+<main id="charts" data-payload={JSON.stringify(data)}>
 {funds.map((s,i)=>
   <section class:list={{active:i===0}} data-symbol={s}>
     <div class="ticker">
@@ -45,7 +46,7 @@ const end=funds.map(k=>data[k].rows.at(-1)[0]).sort()[0];
     </div>
   </section>)}
 </main>
-<footer>
+<div class="timeline">
   <div class="zoom">
     <button id="wider" aria-label={t('缩小，查看更多交易日','Zoom out')}>−</button>
     <span id="window"></span>
@@ -55,7 +56,8 @@ const end=funds.map(k=>data[k].rows.at(-1)[0]).sort()[0];
   <input type="range" min="0" max="251" value="251" aria-label={t('联动交易日','Linked session')}/>
   <button id="reset">{t('最新','Latest')} ↗</button>
   <span>{t('滚轮缩放 · 拖动平移 · 点击锁定','Wheel to zoom · Drag to pan · Click to pin')}</span>
-</footer>
+</div>
+</div>
 <dialog>
   <form method="dialog"><button aria-label={t('关闭','Close')}>×</button></form>
   <h2>{t('指标与数据来源','Indicators and sources')}</h2>
@@ -74,32 +76,31 @@ const end=funds.map(k=>data[k].rows.at(-1)[0]).sort()[0];
 <script>import '../scripts/compare.js';</script>
 </body></html>
 <style is:global>
-*{box-sizing:border-box}
-body{margin:0;background:#dce2e9;color:#152239;font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
-a,button{font:inherit;font-weight:600;color:inherit;text-decoration:none;cursor:pointer}
-button{border:0;background:transparent;padding:7px 10px;border-radius:6px;white-space:nowrap}
-a:hover,button:hover{color:#1264c6}
-button[aria-pressed=true]:not([data-ma]){background:#e6f0ff;color:#075eca}
-header,.brand,.tools,.ranges,footer,.ticker,.name,.quote,.caption,nav,.sources{display:flex;align-items:center}
-header,footer{background:white;gap:16px;padding:0 18px}
-header{height:58px;border-bottom:1px solid #dce2e9}
-.brand{font-size:17px;font-weight:800;letter-spacing:-.6px;color:#0c55ac;gap:3px}
-h1,h2,h3{margin:0}
-h1{font-size:16px;padding-left:16px;border-left:1px solid #dce2e9}
-.live,footer span{font-size:12px;color:#657389}
+body{background:#f5f5f7}
+.comparison{width:min(1800px,calc(100% - 48px));margin:auto;font-size:13px;line-height:1.35;font-variant-numeric:tabular-nums}
+button{color:inherit;cursor:pointer;font:inherit;font-weight:500;border:0;background:transparent;padding:7px 10px;border-radius:20px;white-space:nowrap}
+button:hover,#help,#reset{color:var(--accent)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[aria-pressed=true]:not([data-ma]){background:var(--accent);color:white}
+.toolbar,.tools,.ranges,.timeline,.ticker,.name,.quote,.caption,.tabs,.sources{display:flex;align-items:center}
+.toolbar,.timeline{gap:16px}
+.toolbar{height:74px}
+h1{font-size:clamp(22px,2vw,30px);letter-spacing:-.9px;font-weight:650}
+.live,.timeline span{font-size:12px;color:var(--muted)}
 .tools{margin-left:auto;gap:8px}
-.ranges{padding:3px;background:#f4f6fa;border-radius:8px}
-.ranges button{padding:6px 12px}
-.tools a{border-left:1px solid #dce2e9;padding-left:16px}
-nav{display:none}
-main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;height:max(712px,calc(100dvh - 103px))}
+.ranges{padding:3px;background:#e8e9ed;border-radius:24px}
+.ranges button{padding:5px 12px}
+#signals{border:1px solid #d2d6dc;padding:7px 15px}
+#signals[aria-pressed=true]{border-color:transparent}
+.tabs{display:none}
+main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;height:max(580px,calc(100dvh - 207px));background:#e2e5e9;border:1px solid #e2e5e9;border-radius:16px;overflow:hidden}
 section{min-height:0;background:white;display:flex;flex-direction:column;min-width:0}
 .ticker{padding:12px 15px 6px;flex-wrap:wrap;justify-content:space-between;gap:6px}
 .name,.quote{gap:8px}
-.name h2,.quote b{font-size:20px;letter-spacing:-.6px}
+.name h2,.quote b{font-size:20px;letter-spacing:-.6px;font-weight:600;color:#071e49}
 .name span,.ohlc{color:#677586;font-size:12px}
 .name small{background:#eef2f6;border-radius:4px;padding:2px 4px;color:#546781}
-em{font:600 12px Arial}
+em{font-size:12px;font-style:normal;font-weight:600}
 .ohlc{width:100%;display:flex;gap:9px;white-space:nowrap}
 .ohlc b{font-weight:500;color:#25364d}
 .panes{position:relative;display:grid;grid-template-rows:43fr 23fr 16fr 18fr 24px;flex:1;min-height:0}
@@ -111,40 +112,45 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-acti
 .caption button[aria-pressed=false]{opacity:.4;text-decoration:line-through}
 i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;background:currentColor}
 .caption span{font-weight:700}
-.axis span{position:absolute;transform:translateX(-50%);font:11px/23px Arial;color:#637286}
+.axis span{position:absolute;transform:translateX(-50%);font-size:11px;line-height:23px;color:#637286}
 .horizontal{position:absolute;left:12px;right:53px;z-index:3;pointer-events:none;border-top:1px dashed #145fc7}
 .horizontal b,.close-tag{position:absolute;box-sizing:border-box;min-width:51px;height:20px;line-height:20px;text-align:center;padding:0 2px;color:white;font-size:11px;font-weight:600;background:#145fc7;border-radius:3px;white-space:nowrap;box-shadow:0 0 0 1px white;pointer-events:none}
 .horizontal b{left:100%;top:-11px}
 .close-tag{right:2px;transform:translateY(-50%);background:#1c3049}
 .cursor{position:absolute;z-index:2;top:0;bottom:24px;width:0;border-left:1px dashed #344966;pointer-events:none}
-footer{height:45px}
+.timeline{height:56px}
  .zoom{display:flex;align-items:center;gap:3px}
-.zoom button{font-size:18px;padding:2px 9px;background:#f2f6fa;color:#165ba3}
+.zoom button{font-size:18px;padding:2px 9px;background:white;color:var(--accent)}
 .zoom button:disabled{opacity:.42;cursor:default}
 #window{display:inline-block;text-align:center;min-width:76px;color:#425875}
 .panes.dragging canvas{cursor:grabbing}
 output{font-weight:650;color:#0e59ad;min-width:84px}
-input{flex:1;accent-color:#196cc9;cursor:pointer;min-width:45px}
-dialog{max-width:min(550px,94vw);max-height:88dvh;border:0;border-radius:16px;padding:26px;color:#152239;line-height:1.6}
+input{flex:1;accent-color:var(--accent);cursor:pointer;min-width:45px}
+dialog{max-width:min(550px,94vw);max-height:88dvh;border:0;border-radius:16px;padding:26px;color:inherit;line-height:1.6;font-size:14px}
 dialog::backdrop{background:#12233e55}
 form{float:right}form button{font-size:24px;padding:0 8px}
 dialog p,.info{color:#53647a}
-dialog h3{margin-top:16px}
+dialog h2{font-size:23px;letter-spacing:-.6px}dialog h3{font-size:16px;margin:16px 0 0}dialog p{margin:8px 0 12px}
 .sources{flex-wrap:wrap;gap:14px;margin-top:18px;color:#075eca}
-@media(min-width:1000px) and (max-width:1230px){.caption{gap:6px;left:8px;font-size:11px}.caption button{font-size:10px}.ohlc{gap:5px;font-size:11px}.ticker{padding-inline:9px}.name span{font-size:11px}.name,.quote{gap:4px}.quote b,.name h2{font-size:17px}}
+@media(min-width:1000px) and (max-width:1270px){.caption{gap:6px;left:8px;font-size:11px}.caption button{font-size:10px}.ohlc{gap:5px;font-size:11px}.ticker{padding-inline:9px}.name span{font-size:11px}.name,.quote{gap:4px}.quote b,.name h2{font-size:17px}}
 @media(max-width:999px){
-  nav{display:flex;gap:6px;background:white;padding:6px 10px;border-bottom:1px solid #dce2e9}
-  nav button{flex:1}
-  header{height:auto;flex-wrap:wrap;gap:8px;padding:8px 10px}
+  .tabs{display:flex;gap:6px;margin-bottom:8px;background:#e8e9ed;border-radius:20px;padding:3px}
+  .tabs button{flex:1;padding:5px 0}
+  .comparison{width:calc(100% - 24px)}
+  .toolbar{height:auto;flex-wrap:wrap;gap:10px;padding:14px 2px 10px}
   .tools{flex-wrap:wrap;width:100%;justify-content:space-between;margin:0;gap:2px;font-size:12px}
   .ranges button,#help,#signals{padding:6px 5px}
   .zoom{gap:0}.zoom button{padding:2px 5px}#window{min-width:61px;font-size:11px}
-  .tools a{padding-left:6px}
+  #signals{padding:5px 9px}
   .live{margin-left:auto;font-size:10px}
-  h1{font-size:14px;padding-left:8px}
-  section:not(.active),footer span{display:none}
-  main{grid-template-columns:100%;height:max(610px,calc(100dvh - 174px))}
-  footer{gap:5px;padding:0 10px;border-top:1px solid #dce2e9}
+  h1{font-size:20px;letter-spacing:-.6px}
+  section:not(.active),.timeline span{display:none}
+  main{grid-template-columns:100%;height:max(540px,calc(100dvh - 271px));border-radius:12px}
+  .timeline{gap:5px;height:46px}
 }
-@media(max-width:419px){#reset{padding:6px 2px}.tools{font-size:11px}.ranges button{padding:6px 4px}output{font-size:11px;min-width:68px}.caption{gap:6px;left:8px;font-size:11px}.caption button{font-size:10px}.ohlc{font-size:10px;gap:6px}.name,.quote{gap:5px}.name h2,.quote b{font-size:17px}.ticker{padding-inline:9px}.live{font-size:9px}}
+@media(max-width:444px){#reset{padding:6px 2px}.tools{font-size:11px}.ranges button{padding:6px 4px}output{font-size:11px;min-width:68px}.caption{gap:6px;left:8px;font-size:11px}.caption button{font-size:10px}.ohlc{font-size:10px;gap:6px}.name,.quote{gap:5px}.name h2,.quote b{font-size:17px}.ticker{padding-inline:9px}.live{font-size:9px}}
+@media(max-width:359px){
+  .comparison{width:calc(100% - 12px)}.tools{font-size:10px}#signals{padding:5px 6px}
+  .caption{gap:4px}.caption button{font-size:9px}.live{font-size:9px}h1{font-size:17px}
+}
 </style>

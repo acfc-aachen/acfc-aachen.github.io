@@ -1,12 +1,13 @@
 ---
 import '../styles/global.css';
+import SiteHeader from './SiteHeader.astro';
 import SeminarHistory from './SeminarHistory.astro';
 const { lang } = Astro.props;
 const en = lang === 'en';
 const wechat = 'aachen_acfc';
 const linkedin = 'https://www.linkedin.com/company/146716638/';
 const t = en ? {
-  nav:['About','Events','Market Watch','Valuation','Join'], skip:'Skip to content', eyebrow:'AACHEN CHINESE FINANCE CLUB',
+  skip:'Skip to content', eyebrow:'AACHEN CHINESE FINANCE CLUB',
   title:['A wider perspective.','A shared curiosity.'], intro:'Explore finance. Exchange ideas. Grow together in Aachen.',
   discover:'Discover ACFC', join:'Join the conversation', location:'Aachen, Germany',
   about:'Curiosity brings us together.', aboutText:'ACFC is Aachen Chinese Finance Club. We bring an interest in finance into a shared space for learning, thoughtful questions and open conversation.',
@@ -17,9 +18,9 @@ const t = en ? {
   joinTitle:'Your curiosity belongs here.', joinText:'Want to join ACFC or collaborate with us? Get in touch by email or on WeChat.',
   email:'Email ACFC', wechatLabel:'WeChat ID', copy:'Copy WeChat ID', copied:'Copied', manual:'Select the ID to copy it.',
   faq:'A few things to know.', questions:[['Do I need a finance background?','You can explore the website without prior knowledge. Any requirements for a specific event will appear in its announcement.'],['Where can I find the next event?','See Events for upcoming topics. We’ll add the dates and details on how to take part once confirmed.'],['How can I join or collaborate?',`Contact us by email at aachen_acfc@126.com or on WeChat (${wechat}). Event registration is announced separately.`]],
-  photo:'Aachen photograph by Daniel von Appen · CC0', footer:'Learning starts with a question.', home:'ACFC home', menu:'Menu',
+  photo:'Aachen photograph by Daniel von Appen · CC0', footer:'Learning starts with a question.', home:'ACFC home',
 } : {
-  nav:['关于我们','活动','市场监控','个股估值','加入我们'], skip:'跳至正文', eyebrow:'AACHEN CHINESE FINANCE CLUB',
+  skip:'跳至正文', eyebrow:'AACHEN CHINESE FINANCE CLUB',
   title:['让视野，更开阔。','让思考，有回响。'], intro:'在亚琛，一起探索金融、交流想法、共同成长。',
   discover:'认识 ACFC', join:'一起参与', location:'德国 · 亚琛',
   about:'以好奇心为起点。', aboutText:'ACFC，Aachen Chinese Finance Club。我们希望把对金融的兴趣，变成共同学习、认真提问与开放交流的空间。',
@@ -30,10 +31,9 @@ const t = en ? {
   joinTitle:'带着好奇心，加入我们。', joinText:'想加入 ACFC，或和我们一起办活动？欢迎发邮件或加微信聊聊。',
   email:'邮件联系 ACFC', wechatLabel:'微信号', copy:'复制微信号', copied:'已复制', manual:'请选中微信号手动复制。',
   faq:'你可能想知道。', questions:[['需要金融背景吗？','你可以从了解 ACFC 开始，无需预备知识。具体活动如有参与要求，会在正式公告中说明。'],['在哪里查看下一场活动？','本页活动区会预告接下来的主题，时间和参与方式确定后会在这里更新。'],['如何加入或开展合作？',`欢迎发送邮件至 aachen_acfc@126.com，或添加微信 ${wechat} 咨询。具体活动的报名方式会另行公布。`]],
-  photo:'亚琛摄影：Daniel von Appen · CC0', footer:'每一次学习，都从一个问题开始。', home:'ACFC 首页', menu:'菜单',
+  photo:'亚琛摄影：Daniel von Appen · CC0', footer:'每一次学习，都从一个问题开始。', home:'ACFC 首页',
 };
 const canonical = `https://acfc-aachen.github.io${en ? '/en/' : '/'}`;
-const navHrefs = en ? ['#about','#events','/en/market-watch/','/en/valuation/','#join'] : ['#about','#events','/market-watch/','/valuation/','#join'];
 ---
 <!doctype html>
 <html lang={en ? 'en' : 'zh-CN'}>
@@ -51,11 +51,7 @@ const navHrefs = en ? ['#about','#events','/en/market-watch/','/en/valuation/','
   </head>
   <body>
     <a class="skip" href="#main">{t.skip}</a>
-    <header><nav class="nav wrap" aria-label={t.menu}>
-      <a class="brand" href={en ? '/en/' : '/'} aria-label={t.home}><img src="/acfc-logo.png" width="48" height="48" alt="" /><span class="brand-name">ACFC<small>AACHEN</small></span></a>
-      <div class="navlinks">{t.nav.map((label,i) => <a href={navHrefs[i]}>{label}</a>)}</div>
-      <a class="language" href={en ? '/' : '/en/'} lang={en ? 'zh-CN' : 'en'} aria-label={en ? '切换至中文' : 'Switch to English'}>中文 <span>/</span> EN <span aria-hidden="true">↗</span></a>
-    </nav></header>
+    <SiteHeader en={en} />
     <main id="main">
       <section class="hero wrap" aria-labelledby="hero-title">
         <p class="eyebrow">{t.eyebrow}</p>
@@ -104,9 +100,6 @@ const navHrefs = en ? ['#about','#events','/en/market-watch/','/en/valuation/','
     </main>
     <footer class="wrap"><div><a class="brand" href={en ? '/en/' : '/'} aria-label={t.home}><img src="/acfc-logo.png" width="56" height="56" alt="" /><span class="brand-name">ACFC<small>AACHEN</small></span></a><p>{t.footer}</p></div><div class="footer-right"><span>Aachen Chinese Finance Club</span><span>© {new Date().getFullYear()} ACFC</span><a href="/impressum/" lang="de">Impressum{en ? ' · Legal notice' : ' · 法律声明'}</a><a href="/datenschutz/" lang="de">Datenschutz{en ? ' · Privacy' : ' · 隐私声明'}</a><a href="/bildnachweise/" lang="de">{en ? 'Image credits' : '图片来源'}</a><a href={linkedin} target="_blank" rel="noopener noreferrer">LinkedIn ↗</a><a href="https://github.com/acfc-aachen/acfc-aachen.github.io">GitHub ↗</a></div></footer>
     <style>
-      @media(max-width:900px){.nav .navlinks{gap:16px}.nav.wrap{width:calc(100% - 32px);gap:10px}}
-      @media(max-width:700px){.nav.wrap{height:auto;flex-wrap:wrap;padding:6px 0 11px;gap:6px}.nav .navlinks{order:3;flex:0 0 100%;justify-content:space-between;font-size:12px;gap:4px}.nav .language{font-size:12px}}
-      @media(max-width:360px){.nav .navlinks{font-size:10px}}
       .linkedin { display: inline-flex; gap: 8px; align-items: center; color: var(--accent); margin-top: 26px; padding: 8px; font-size: 14px; }
       .linkedin:hover { text-decoration: underline; text-underline-offset: 4px; }
     </style>

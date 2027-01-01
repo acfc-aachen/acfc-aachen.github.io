@@ -10,6 +10,7 @@ const up='#078574', down='#dc4855', muted='#65758b', blue='#145fc7';
 const fmt=x=>x==null?'—':x.toFixed(2);
 const millions=x=>x==null?'—':(x/1e6).toFixed(2)+'M';
 const slider=$('input');
+const chartFont=getComputedStyle(document.documentElement).fontFamily;
 let view=viewport(dates.length,252,dates.length), selected=dates.length-1, pinned=false, signals=false;
 const start=()=>view.first, end=()=>view.first+view.count;
 const enabled=[true,true,true];
@@ -105,7 +106,7 @@ function draw(p){
       if(color){
         g.fillStyle=color;g.beginPath();g.roundRect(right+1,y-9,49,18,3);g.fill();
       }
-      g.fillStyle=color?'#fff':muted;g.font=(color?'600 ':'')+'11px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText(value,right+25,y+.5);
+      g.fillStyle=color?'#fff':muted;g.font=(color?'600 ':'')+'11px '+chartFont;g.textAlign='center';g.textBaseline='middle';g.fillText(value,right+25,y+.5);
     };
     const plot=(col,y,color,weight=1.5)=>{
       g.lineWidth=weight;g.strokeStyle=color;g.lineJoin='round';g.beginPath();

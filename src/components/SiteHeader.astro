@@ -1,0 +1,20 @@
+---
+interface Props { en: boolean; market?: boolean }
+const { en, market = false } = Astro.props;
+const base = en ? '/en/' : '/';
+const anchor = market ? base : '';
+const labels = en ? ['About','Events','Market Watch','Valuation','Join'] : ['关于我们','活动','市场监控','个股估值','加入我们'];
+const navHrefs = [anchor+'#about',anchor+'#events',base+'market-watch/',base+'valuation/',anchor+'#join'];
+const alternate = (en ? '/' : '/en/') + (market ? 'market-watch/compare/' : '');
+---
+    <header><nav class="nav wrap" aria-label={en ? 'Menu' : '菜单'}>
+      <a class="brand" href={en ? '/en/' : '/'} aria-label={en ? 'ACFC home' : 'ACFC 首页'}><img src="/acfc-logo.png" width="48" height="48" alt="" /><span class="brand-name">ACFC<small>AACHEN</small></span></a>
+      <div class="navlinks">{labels.map((label,i) => <a href={navHrefs[i]} aria-current={market && i===2 ? "location" : undefined}>{label}</a>)}</div>
+      <a class="language" href={alternate} lang={en ? 'zh-CN' : 'en'} aria-label={en ? '切换至中文' : 'Switch to English'}>中文 <span>/</span> EN <span aria-hidden="true"><svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.25"><path d="M2 10l8-8M2 2h8v8"/></svg></span></a>
+    </nav></header>
+<style>
+  .navlinks a[aria-current]{color:var(--accent)}
+      @media(max-width:900px){.nav .navlinks{gap:16px}.nav.wrap{width:calc(100% - 32px);gap:10px}}
+      @media(max-width:700px){.nav.wrap{height:auto;flex-wrap:wrap;padding:6px 0 11px;gap:6px}.nav .navlinks{order:3;flex:0 0 100%;justify-content:space-between;font-size:12px;gap:4px}.nav .language{font-size:12px}}
+      @media(max-width:360px){.nav .navlinks{font-size:10px}}
+</style>
