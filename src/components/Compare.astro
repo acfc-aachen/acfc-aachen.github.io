@@ -20,7 +20,7 @@ const end=funds.map(k=>data[k].rows.at(-1)[0]).sort()[0];
   <h1>{title}</h1>
   <span class="live">{t('延迟日线','Delayed · 1D')} · USD</span>
   <div class="tools">
-    <div class="ranges">{['1M','3M','6M','1Y'].map((v,i)=><button data-length={[21,63,126,252][i]} aria-pressed={i===3}>{v}</button>)}</div>
+    <div class="ranges">{['1M','3M','6M','1Y','2Y','5Y'].map((v,i)=><button data-length={[21,63,126,252,504,0][i]} aria-pressed={i===3}>{v}</button>)}</div>
     <button id="signals" aria-pressed="false">{t('观察信号','Signals')}</button>
     <button id="help">{t('指标说明','Guide')}</button>
     <a href={en?'/market-watch/compare/':'/en/market-watch/compare/'}>{en?'中文':'EN'}</a>
@@ -46,25 +46,30 @@ const end=funds.map(k=>data[k].rows.at(-1)[0]).sort()[0];
   </section>)}
 </main>
 <footer>
+  <div class="zoom">
+    <button id="wider" aria-label={t('缩小，查看更多交易日','Zoom out')}>−</button>
+    <span id="window"></span>
+    <button id="closer" aria-label={t('放大，查看更少交易日','Zoom in')}>+</button>
+  </div>
   <output>{end}</output>
   <input type="range" min="0" max="251" value="251" aria-label={t('联动交易日','Linked session')}/>
   <button id="reset">{t('最新','Latest')} ↗</button>
-  <span>{t('移动查看 · 点击锁定 · ← → 切换日期','Hover to inspect · Click to pin · ← → to step')}</span>
+  <span>{t('滚轮缩放 · 拖动平移 · 点击锁定','Wheel to zoom · Drag to pan · Click to pin')}</span>
 </footer>
 <dialog>
   <form method="dialog"><button aria-label={t('关闭','Close')}>×</button></form>
   <h2>{t('指标与数据来源','Indicators and sources')}</h2>
-  <p>{t('三栏使用同一交易日。1M、3M、6M、1Y 分别显示最近 21、63、126、252 个交易日。灰色量柱为成交量，绿色曲线为 20 日均量。价格为拆股调整后的延迟日线，不含分红再投资。','Columns share a session. The ranges use 21, 63, 126 or 252 sessions. Grey bars show volume and the green line is its 20-day mean. Delayed prices reflect splits, without dividend reinvestment.')}</p>
+  <p>{t('三栏使用同一交易日。滚轮向上放大、向下缩小，左右拖动平移。双击恢复最近一年。「最新」保留缩放比例并返回最新日期。1M 至 2Y 按每月约 21 个交易日换算，5Y 显示全部可用日线。灰色量柱为成交量，绿色曲线为 20 日均量。价格为拆股调整后的延迟日线，不含分红再投资。','Columns share a session. Scroll up to zoom in, down to zoom out. Drag sideways to pan. Double-click to reset to one year. Latest preserves zoom. Presets use 21 sessions per month. 5Y shows all available sessions. Grey bars show volume and the green line is its 20-day mean. Delayed prices reflect splits, without dividend reinvestment.')}</p>
   <h3>{t('均线广度 · 15% / 85%','Breadth · 15% / 85%')}</h3>
   <p>{t('收盘价严格高于对应简单移动均线的股票占比。点击图例可同步隐藏或显示曲线。按最近可得成分名单回算，存在幸存者偏差。IWM 使用基金股票持仓近似小盘指数。仅计算窗口数据完整的股票，覆盖不足 90% 时留空或保留同日缓存。','Share of stocks closing above each simple moving average. Toggle the legends across all panels. Latest available lists are applied retrospectively, introducing survivorship bias. IWM equity holdings proxy the small-cap index. Complete windows only. Below 90% coverage, use a cached value for that date or leave a gap.')}</p>
   {funds.map(s=><div class="info">{s} · {data[s].date} · {data[s].count} {t('只证券','securities')} {data[s].reused?t('· 含历史缓存','· includes cached history'):''}</div>)}
   <h3>Williams Vix Fix</h3>
   <p>{t('（22 日最高收盘价 − 当日最低价）÷ 22 日最高收盘价 × 100。达到 20 日均值加两倍总体标准差，或达到 50 日峰值的 85% 时标绿。','100 × (highest close in 22 sessions − low) / highest close in 22 sessions. Green at or above the 20-day mean plus two population standard deviations or 85% of the 50-day maximum.')}</p>
   <h3>CNN Fear &amp; Greed</h3>
-  <p>{t('全市场共用同一情绪指数。低于 25 标红，高于 75 标绿。数据缺失不插值。','All three ETFs share the same sentiment indicator. Red below 25, green above 75. Missing observations are left blank.')}</p>
+  <p>{t('全市场共用同一情绪指数。低于 25 标红，高于 75 标绿。历史情绪数据由 readplan 补充。数据缺失、均线或 WVF 预热期不足时留空。','All three ETFs share the same sentiment indicator. Red below 25, green above 75. Historical sentiment is supplemented by readplan. Missing observations and indicator warm-up periods are blank.')}</p>
   <h3>{t('ACFC 观察信号（可选）','Optional ACFC signal')}</h3>
   <p>{t('蓝色箭头表示 CNN 从低于 25 回到 25 或以上，且该 ETF 此前 5 个交易日至少一次出现绿色 WVF 柱。按当日收盘后数据标注，仅供研究，不代表真实买卖或原图策略。','A blue arrow marks CNN recovering to 25 or above from below 25 when at least one of the preceding five sessions had a green WVF bar. End-of-day research only. These are not trades or the original strategy.')}</p>
-  <div class="sources"><a href="https://finance.yahoo.com/quote/SPY/history/">Yahoo Finance ↗</a><a href="https://github.com/yfiua/index-constituents">yfiua ↗</a><a href="https://www.ishares.com/us/products/239710/ishares-russell-2000-etf">iShares ↗</a><a href="https://www.cnn.com/markets/fear-and-greed">CNN ↗</a></div>
+  <div class="sources"><a href="https://finance.yahoo.com/quote/SPY/history/">Yahoo Finance ↗</a><a href="https://github.com/yfiua/index-constituents">yfiua ↗</a><a href="https://www.ishares.com/us/products/239710/ishares-russell-2000-etf">iShares ↗</a><a href="https://www.cnn.com/markets/fear-and-greed">CNN ↗</a><a href="https://github.com/readplan/Fear-Greed-Index">readplan ↗</a></div>
 </dialog>
 <script>import '../scripts/compare.js';</script>
 </body></html>
@@ -109,6 +114,11 @@ i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;b
 .axis span{position:absolute;transform:translateX(-50%);font:11px/23px Arial;color:#637286}
 .cursor{position:absolute;z-index:2;top:0;bottom:24px;width:0;border-left:1px dashed #344966;pointer-events:none}
 footer{height:45px}
+ .zoom{display:flex;align-items:center;gap:3px}
+.zoom button{font-size:18px;padding:2px 9px;background:#f2f6fa;color:#165ba3}
+.zoom button:disabled{opacity:.42;cursor:default}
+#window{display:inline-block;text-align:center;min-width:76px;color:#425875}
+.panes.dragging canvas{cursor:grabbing}
 output{font-weight:650;color:#0e59ad;min-width:84px}
 input{flex:1;accent-color:#196cc9;cursor:pointer;min-width:45px}
 dialog{max-width:min(550px,94vw);max-height:88dvh;border:0;border-radius:16px;padding:26px;color:#152239;line-height:1.6}
@@ -122,14 +132,15 @@ dialog h3{margin-top:16px}
   nav{display:flex;gap:6px;background:white;padding:6px 10px;border-bottom:1px solid #dce2e9}
   nav button{flex:1}
   header{height:auto;flex-wrap:wrap;gap:8px;padding:8px 10px}
-  .tools{width:100%;justify-content:space-between;margin:0;gap:2px;font-size:12px}
-  .ranges button,#help,#signals{padding:6px 7px}
+  .tools{flex-wrap:wrap;width:100%;justify-content:space-between;margin:0;gap:2px;font-size:12px}
+  .ranges button,#help,#signals{padding:6px 5px}
+  .zoom{gap:0}.zoom button{padding:2px 5px}#window{min-width:61px;font-size:11px}
   .tools a{padding-left:6px}
   .live{margin-left:auto;font-size:10px}
   h1{font-size:14px;padding-left:8px}
   section:not(.active),footer span{display:none}
   main{grid-template-columns:100%;height:max(610px,calc(100dvh - 174px))}
-  footer{gap:8px;padding:0 10px;border-top:1px solid #dce2e9}
+  footer{gap:5px;padding:0 10px;border-top:1px solid #dce2e9}
 }
-@media(max-width:419px){.caption{gap:6px;left:8px;font-size:11px}.caption button{font-size:10px}.ohlc{font-size:10px;gap:6px}.name,.quote{gap:5px}.name h2,.quote b{font-size:17px}.ticker{padding-inline:9px}.live{font-size:9px}}
+@media(max-width:419px){#reset{padding:6px 2px}.tools{font-size:11px}.ranges button{padding:6px 4px}output{font-size:11px;min-width:68px}.caption{gap:6px;left:8px;font-size:11px}.caption button{font-size:10px}.ohlc{font-size:10px;gap:6px}.name,.quote{gap:5px}.name h2,.quote b{font-size:17px}.ticker{padding-inline:9px}.live{font-size:9px}}
 </style>

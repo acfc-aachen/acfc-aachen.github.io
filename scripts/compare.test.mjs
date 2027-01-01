@@ -27,3 +27,19 @@ test('each breadth window has independent coverage, ties excluded from numerator
  assert.deepEqual(breadth(days,[1],new Map([[1,new Map(days.map(i=>[i,10]))]])).at(-1),[0,0,0]);
 });
 test('reject HTML in place of holdings',()=>assert.throws(()=>holdings('<html>')));
+
+import {viewport,magnify} from '../src/scripts/compare-window.mjs';
+test('zoom retains the candle under the pointer except when clamped',()=>{
+ const view=viewport(1254,252,600);
+ for(const f of [0,.15,.5,.89,1]){
+   const candle=v=>v.first+Math.min(v.count-1,Math.floor(v.count*f));
+   for(const factor of [.1,.8,1.25,1.4])assert.equal(candle(view),candle(magnify(1254,view,f,factor)));
+ }
+});
+test('panning and zooming clamp to available history and 10 daily candles',()=>{
+ assert.deepEqual(viewport(1254,252,1254),{first:1002,count:252});
+ assert.deepEqual(viewport(1254,504,-5),{first:0,count:504});
+ const full=magnify(1254,viewport(1254,252,10),.3,8);
+ assert.deepEqual(full,{first:0,count:1254});
+ assert.deepEqual(magnify(1254,full,1,.001),{first:1244,count:10});
+});

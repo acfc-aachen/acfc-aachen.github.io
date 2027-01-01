@@ -1,3 +1,4 @@
+import {viewport,magnify} from './compare-window.mjs';
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)];
 const en=document.documentElement.lang==='en';
 const data=JSON.parse($('main').dataset.payload);
@@ -9,8 +10,8 @@ const up='#078574', down='#dc4855', muted='#65758b', blue='#145fc7';
 const fmt=x=>x==null?'—':x.toFixed(2);
 const millions=x=>x==null?'—':(x/1e6).toFixed(2)+'M';
 const slider=$('input');
-let length=252, selected=dates.length-1, pinned=false, signals=false;
-const start=()=>Math.max(0,dates.length-length);
+let view=viewport(dates.length,252,dates.length), selected=dates.length-1, pinned=false, signals=false;
+const start=()=>view.first, end=()=>view.first+view.count;
 const enabled=[true,true,true];
 const panels=all('section').map(el=>{
   const fund=data[el.dataset.symbol];
@@ -22,11 +23,11 @@ const panels=all('section').map(el=>{
 });
 const left=12;
 function scales(p){
-  const n=dates.length-start(), width=p.el.clientWidth-65, step=width/n;
+  const n=view.count, width=p.el.clientWidth-65, step=width/n;
   return {width,step,x:i=>left+(i+.5)*step};
 }
 function inspect(j){
-  selected=Math.min(dates.length-1,Math.max(start(),j));
+  selected=Math.min(end()-1,Math.max(start(),j));
   slider.value=selected;
   slider.setAttribute('aria-valuetext',dates[selected]);
   $('output').textContent=dates[selected];
@@ -52,23 +53,20 @@ function inspect(j){
     find('.fear').textContent=f==null?'—':f.toFixed(1)+' · '+(f<25?(en?'Extreme fear':'极度恐慌'):f<45?(en?'Fear':'恐慌'):f<55?(en?'Neutral':'中性'):f<75?(en?'Greed':'贪婪'):(en?'Extreme greed':'极度贪婪'));
     find('.fear').style.color=f==null?muted:f<25?down:f>75?up:'#986426';
     const cursor=find('.cursor');
-    cursor.hidden=!pinned && selected===dates.length-1;
+    cursor.hidden=!pinned && selected===end()-1;
     cursor.style.left=scales(p).x(selected-start())+'px';
   }
 }
 function draw(p){
   if(!p.el.clientWidth) return;
-  const rows=p.rows.slice(start()), {width,step,x}=scales(p);
+  const rows=p.rows.slice(start(),end()), {width,step,x}=scales(p);
   const right=width+left, n=rows.length;
   const ticks=[];
-  let last=-100;
-  rows.forEach((r,i)=>{
-    const date=r[0];
-    const label=length===21?date.slice(5):en?new Date(date+'T12:00Z').toLocaleString('en',{month:'short',timeZone:'UTC'}):Number(date.slice(5,7))+'月';
-    if((length===21 || (i>0&&date.slice(5,7)!==rows[i-1][0].slice(5,7))) && x(i)>last+Math.max(50,width/8) && x(i)>19){
-      ticks.push([x(i),label]); last=x(i);
-    }
-  });
+  const stride=Math.ceil(n/Math.max(2,Math.floor(width/66)));
+  for(let i=Math.floor(stride/2);i<n;i+=stride){
+    const d=rows[i][0];
+    ticks.push([Math.max(28,x(i)),n>150?d.slice(0,7):d.slice(5)]);
+  }
   p.find('.axis').innerHTML=ticks.map(([l,t])=>'<span style="left:'+l+'px">'+t+'</span>').join('');
   p.canvases.forEach((canvas,k)=>{
     const W=canvas.clientWidth,H=canvas.clientHeight,scale=Math.min(3,window.devicePixelRatio||1);
@@ -96,7 +94,7 @@ function draw(p){
       g.stroke();
     };
     const top=k?33:10, bottom=H-9;
-    const bw=Math.max(1,step*.68);
+    const bw=Math.max(.55,Math.min(24,step*.68));
     for(const [a] of ticks)line(a,top,a,H,'#eff2f6');
     line(right,top,right,H,'#e1e6ed');
     if(k===0){
@@ -149,38 +147,101 @@ function draw(p){
   });
 }
 function render(){
-  slider.min=start();slider.max=dates.length-1;
+  slider.min=start();slider.max=end()-1;
+  $('#window').textContent=view.count+(en?' days':' 个交易日');
+  $('#window').title=dates[start()]+' — '+dates[end()-1];
+  $('#wider').disabled=view.count===dates.length;
+  $('#closer').disabled=view.count===10;
+  all('[data-length]').forEach(a=>a.setAttribute('aria-pressed',end()===dates.length && (Number(a.dataset.length)||dates.length)===view.count));
   panels.forEach(draw);inspect(selected);
 }
-function reset(){pinned=false;inspect(dates.length-1)}
+let scheduled=false;
+function redraw(){
+  if(scheduled)return;
+  scheduled=true;
+  requestAnimationFrame(()=>{scheduled=false;render()});
+}
+function preset(size){
+  view=viewport(dates.length,size||dates.length,dates.length);
+  pinned=false;
+  selected=dates.length-1;
+  redraw();
+}
+function zoom(fraction,factor,point=false){
+  const next=magnify(dates.length,view,fraction,factor);
+  if(next.count===view.count)return;
+  view=next;
+  if(point){
+    pinned=false;
+    selected=view.first+Math.min(view.count-1,Math.floor(fraction*view.count));
+  } else if(!pinned) selected=end()-1;
+  redraw();
+}
+function clearCursor(){pinned=false;inspect(end()-1)}
 for(const p of panels){
   const panes=p.find('.panes');
-  const locate=e=>start()+Math.floor((e.clientX-panes.getBoundingClientRect().left-left)/scales(p).step);
-  panes.onpointermove=e=>{if(!pinned && e.pointerType==='mouse' && e.target.tagName==='CANVAS')inspect(locate(e))};
-  panes.onpointerleave=()=>{if(!pinned)reset()};
-  panes.onclick=e=>{
-    if(e.target.tagName!=='CANVAS')return;
-    if(pinned && locate(e)===selected)return reset();
-    pinned=true;inspect(locate(e));
+  const fraction=e=>Math.max(0,Math.min(1,(e.clientX-panes.getBoundingClientRect().left-left)/scales(p).width));
+  const locate=e=>Math.min(end()-1,start()+Math.floor(fraction(e)*view.count));
+  let drag=null, wheel=0;
+  panes.addEventListener('wheel',e=>{
+    if(e.ctrlKey||e.metaKey||!e.deltaY||Math.abs(e.deltaX)>Math.abs(e.deltaY)||drag)return;
+    const dy=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?120:1);
+    if((view.count===dates.length&&dy>0)||(view.count===10&&dy<0))return;
+    e.preventDefault();
+    wheel=Math.sign(wheel)===Math.sign(dy)?wheel+dy:dy;
+    if(Math.abs(wheel)<12)return;
+    zoom(fraction(e),Math.exp(Math.sign(wheel)*Math.min(.32,Math.max(.085,Math.abs(wheel)*.002))),true);
+    wheel=0;
+  },{passive:false});
+  panes.onpointerdown=e=>{
+    if(e.button!==0||!e.isPrimary||e.target.tagName!=='CANVAS')return;
+    drag={id:e.pointerId,x:e.clientX,first:start(),moved:false};
+    e.target.setPointerCapture(e.pointerId);
   };
+  panes.onpointermove=e=>{
+    if(drag && drag.id===e.pointerId){
+      const dx=e.clientX-drag.x;
+      if(!drag.moved && Math.abs(dx)<4)return;
+      drag.moved=true;
+      panes.classList.add('dragging');
+      view=viewport(dates.length,view.count,drag.first-dx/scales(p).step);
+      pinned=false;
+      selected=locate(e);
+      redraw();
+    }else if(!pinned && e.pointerType==='mouse' && e.target.tagName==='CANVAS')inspect(locate(e));
+  };
+  panes.onpointerleave=()=>{if(!pinned&&!drag)clearCursor()};
+  function finish(e){
+    if(drag?.id!==e.pointerId)return;
+    const tap=!drag.moved && e.type==='pointerup';
+    drag=null;
+    panes.classList.remove('dragging');
+    if(!tap)return;
+    if(pinned && locate(e)===selected)return clearCursor();
+    pinned=true;inspect(locate(e));
+  }
+  panes.onpointerup=panes.onpointercancel=panes.onlostpointercapture=finish;
+  panes.ondblclick=e=>{if(e.target.tagName==='CANVAS')preset(252)};
   p.buttons.forEach((b,j)=>b.onclick=()=>{enabled[j]=!enabled[j];render()});
 }
 all('[data-tab]').forEach(b=>b.onclick=()=>{
   all('[data-tab]').forEach(a=>a.setAttribute('aria-pressed',a===b));
   panels.forEach(p=>p.el.classList.toggle('active',p.el.dataset.symbol===b.dataset.tab));render();
 });
-all('[data-length]').forEach(b=>b.onclick=()=>{
-  length=Number(b.dataset.length);
-  all('[data-length]').forEach(a=>a.setAttribute('aria-pressed',a===b));
-  if(!pinned||selected<start())reset();render();
-});
+all('[data-length]').forEach(b=>b.onclick=()=>preset(Number(b.dataset.length)));
+function buttonZoom(factor){
+  const anchor=pinned?(selected-start()+.5)/view.count:end()===dates.length?1:.5;
+  zoom(anchor,factor);
+}
+$('#wider').onclick=()=>buttonZoom(1.4);
+$('#closer').onclick=()=>buttonZoom(1/1.4);
 $('#signals').onclick=()=>{signals=!signals;$('#signals').setAttribute('aria-pressed',signals);render()};
 $('#help').onclick=()=>$('dialog').showModal();
-$('#reset').onclick=reset;
+$('#reset').onclick=()=>preset(view.count);
 slider.oninput=()=>{pinned=true;inspect(Number(slider.value))};
 document.onkeydown=e=>{
   if($('dialog').open || e.target===slider)return;
-  if(e.key==='Escape')reset();
+  if(e.key==='Escape')clearCursor();
   if(['ArrowLeft','ArrowRight'].includes(e.key)){
     e.preventDefault();pinned=true;inspect(selected+(e.key==='ArrowRight'?1:-1));
   }

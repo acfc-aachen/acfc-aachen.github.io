@@ -411,9 +411,11 @@ console.log('Equity closes', Object.entries(equities).map(([s,q])=>s+' '+q.date+
 const seed = JSON.parse(await fs.readFile(path.join(root,'src/data/compare-seed.json'),'utf8'));
 const compare = {};
 for (const symbol of funds) {
-  const prior = previous.compare?.[symbol] ?? seed[symbol];
+  // The previous cache may still contain only 252 sessions.
+  const cache = previous.compare?.[symbol];
+  const prior = cache?.rows?.length>=1200 ? cache : seed[symbol];
   try {
-    const chart = await fetchYahooChart(symbol,'2y');
+    const chart = await fetchYahooChart(symbol,'5y');
     const end = bars(chart,fetchedAt).at(-1)?.[0];
     if (!end || end < prior.rows.at(-1)[0]) throw Error('Stale trading calendar');
     const key = symbol==='SPY' ? 'sp500' : 'nasdaq100';

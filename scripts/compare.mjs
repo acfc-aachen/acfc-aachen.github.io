@@ -71,7 +71,7 @@ export function holdings(csv) {
 
 export function snapshot(symbol, chart, asOf, basket, prices, history, cached) {
   const rows=bars(chart,asOf);
-  if(rows.length<450 || rows.at(-1)[0]<cached?.rows?.at(-1)?.[0]) throw Error('Missing or outdated '+symbol);
+  if(rows.length<1200 || rows.at(-1)[0]<cached?.rows?.at(-1)?.[0]) throw Error('Missing or outdated '+symbol);
   const old=new Map((cached?.rows||[]).map(r=>[r[0],r]));
   const cnn=new Map(history.filter(x=>Number.isFinite(x.value)&&x.value>=0&&x.value<=100).map(x=>[x.date.slice(0,10),x.value]));
   const ratios=breadth(rows.map(r=>r[0]),basket.names,prices);
@@ -80,10 +80,10 @@ export function snapshot(symbol, chart, asOf, basket, prices, history, cached) {
     const prior=old.get(row[0]);
     const b=ratios[i].map((x,j)=>{
       if(x!=null || prior?.[9+j]==null) return x;
-      if(i>=rows.length-252) reused=true;
+      reused=true;
       return prior[9+j];
     });
     return [...row,...b,cnn.get(row[0])??prior?.[12]??null];
-  }).slice(-252);
-  return {date:basket.date,count:basket.names.length,reused,before:rows.at(-253)[4],rows:output};
+  });
+  return {date:basket.date,count:basket.names.length,reused,rows:output};
 }
